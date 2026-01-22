@@ -5,19 +5,19 @@
 
 module.exports = {
   testEnvironment: 'node',
-  testMatch: ['<rootDir>/server/**/*.test.js'],
+  testMatch: ['<rootDir>/tests/server/**/*.test.js'],
   clearMocks: true,
   restoreMocks: true,
   collectCoverage: true,
   collectCoverageFrom: ['server/**/*.js', '!server/.env', '!server/.env.example'],
-  coverageDirectory: '<rootDir>/coverage-server',
+  coverageDirectory: '<rootDir>/tests/results/coverage-server',
   coverageReporters: ['text', 'lcov', 'json-summary'],
   reporters: [
     'default',
     [
       'jest-junit',
       {
-        outputDirectory: '<rootDir>/test-results',
+        outputDirectory: '<rootDir>/tests/results',
         outputName: 'junit-server.xml',
       },
     ],

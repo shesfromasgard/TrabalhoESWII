@@ -3,12 +3,12 @@
 const express = require('express');
 const request = require('supertest');
 
-jest.mock('../lib/password', () => ({
+jest.mock('../../server/lib/password', () => ({
   hashPassword: jest.fn(async (plain) => `HASH(${plain})`),
   verifyPassword: jest.fn(async (plain, hash) => hash === `HASH(${plain})`),
 }));
 
-const { createAuthRouter } = require('./auth');
+const { createAuthRouter } = require('../../server/routes/auth');
 
 function makeApp({ Usuario }) {
   const app = express();

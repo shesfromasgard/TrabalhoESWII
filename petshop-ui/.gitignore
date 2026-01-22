@@ -36,6 +36,11 @@ yarn-error.*
 .env.*
 !.env.example
 
+# test artifacts (generated)
+tests/results/
+coverage-server/
+test-results/
+
 # typescript
 *.tsbuildinfo
 
