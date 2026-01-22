@@ -1,16 +1,21 @@
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
 
 import { Text } from '@/components/Themed';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
-import { AppCard } from '@/components/ui/AppCard';
 import { AppointmentCard } from '@/features/reception/components/AppointmentCard';
+import { AppointmentFilters } from '@/features/reception/components/AppointmentFilters';
 import { appointmentsMock } from '@/features/reception/mockData';
+import { countActiveFilters, defaultAppointmentFilters } from '@/features/reception/filters';
 
 export default function DashboardScreen() {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
+
+  const [filters, setFilters] = useState(defaultAppointmentFilters);
+  const [appliedFilters, setAppliedFilters] = useState(defaultAppointmentFilters);
 
   const vet = appointmentsMock.filter((a) => a.kind === 'VET');
   const grooming = appointmentsMock.filter((a) => a.kind === 'GROOMING');
@@ -22,20 +27,21 @@ export default function DashboardScreen() {
         <Text style={[styles.subtitle, { color: palette.mutedText }]}>Agenda do dia (UI com dados mockados)</Text>
       </View>
 
-      <View style={styles.kpis}>
-        <AppCard>
-          <Text style={[styles.kpiLabel, { color: palette.mutedText }]}>Consultas</Text>
-          <Text style={[styles.kpiValue, { color: palette.text }]}>{vet.length}</Text>
-        </AppCard>
-        <AppCard>
-          <Text style={[styles.kpiLabel, { color: palette.mutedText }]}>Banho & Tosa</Text>
-          <Text style={[styles.kpiValue, { color: palette.text }]}>{grooming.length}</Text>
-        </AppCard>
-        <AppCard>
-          <Text style={[styles.kpiLabel, { color: palette.mutedText }]}>Total</Text>
-          <Text style={[styles.kpiValue, { color: palette.text }]}>{appointmentsMock.length}</Text>
-        </AppCard>
-      </View>
+      <AppointmentFilters
+        value={filters}
+        onChange={setFilters}
+        onClear={() => {
+          setFilters(defaultAppointmentFilters);
+          setAppliedFilters(defaultAppointmentFilters);
+        }}
+        onApply={(next) => setAppliedFilters(next)}
+      />
+
+      <Text style={[styles.appliedHint, { color: palette.mutedText }]}>
+        {countActiveFilters(appliedFilters) === 0
+          ? 'Nenhum filtro aplicado'
+          : `Filtros aplicados: ${countActiveFilters(appliedFilters)}`}
+      </Text>
 
       <View style={styles.section}>
         <Text style={[styles.sectionTitle, { color: palette.text }]}>Consultas com veterinário</Text>
@@ -76,19 +82,6 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 13,
   },
-  kpis: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  kpiLabel: {
-    fontSize: 12,
-  },
-  kpiValue: {
-    marginTop: 2,
-    fontSize: 18,
-    fontWeight: '800',
-  },
   section: {
     gap: 10,
   },
@@ -98,5 +91,9 @@ const styles = StyleSheet.create({
   },
   list: {
     gap: 10,
+  },
+  appliedHint: {
+    marginTop: -6,
+    fontSize: 12,
   },
 });
