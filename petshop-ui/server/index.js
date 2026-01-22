@@ -12,6 +12,12 @@ const cors = require('cors');
 const { createSequelize, checkDatabaseConnection } = require('./db');
 const { initModels } = require('./models');
 const { createAuthRouter } = require('./routes/auth');
+const { createAgendamentosRouter } = require('./routes/agendamentos');
+const { createPacientesRouter } = require('./routes/pacientes');
+const { createResponsaveisRouter } = require('./routes/responsaveis');
+const { createTutoresRouter } = require('./routes/tutores');
+const { createUsuariosRouter } = require('./routes/usuarios');
+const { createVeterinariosRouter } = require('./routes/veterinarios');
 
 const app = express();
 app.use(cors());
@@ -22,6 +28,12 @@ const sequelize = createSequelize();
 const models = initModels(sequelize);
 
 app.use('/api/auth', createAuthRouter(models));
+app.use('/api/tutores', createTutoresRouter(models));
+app.use('/api/pacientes', createPacientesRouter(models));
+app.use('/api/veterinarios', createVeterinariosRouter(models));
+app.use('/api/responsaveis', createResponsaveisRouter(models));
+app.use('/api/usuarios', createUsuariosRouter(models));
+app.use('/api/agendamentos', createAgendamentosRouter(models));
 
 app.get('/api/health', async (_req, res) => {
   try {

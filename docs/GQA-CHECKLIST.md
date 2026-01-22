@@ -31,9 +31,3 @@ Use este checklist como evidência de **GQA**. A ideia é marcar a lista a cada 
 - [ ] Checar warnings e registrar correções em Issues (label `quality`)
 
 ---
-
-## Evidência para o PDF
-
-- Print do CI passando no PR (Actions)
-- Print do resumo de testes e cobertura
-- Print do lint sem erros

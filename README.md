@@ -1,46 +1,16 @@
-# Trabalho ESWII — Petshop (Expo + Node + MySQL)
+# Trabalho ESWII — Petshop (Expo + API Node)
 
-Projeto de Petshop com:
-- **App (Expo / React Native + Web)**: interface para recepção (dashboard, filtros, detalhes de atendimento).
-- **API (Node + Express + Sequelize + MySQL)**: autenticação básica (cadastro/login) e healthcheck.
+Aplicação de Petshop com **app Expo (React Native/Web)** e **API Node/Express** integrada a **MySQL (Sequelize)**.
 
-> Pasta principal: `petshop-ui/`
+## Estrutura
 
----
+- [petshop-ui/](petshop-ui/) — app Expo + backend (API)
+- [docs/](docs/) — evidências e documentação do processo (MPS.Br Nível F – simulado)
 
 ## Requisitos
 
-- Node.js (LTS recomendado)
-- MySQL (Workbench opcional)
-- Git
-
----
-
-## Estrutura do projeto
-
-- `petshop-ui/app/`: telas Expo Router
-- `petshop-ui/features/`: módulos de domínio (ex.: reception)
-- `petshop-ui/components/`: componentes reutilizáveis (UI, hooks)
-- `petshop-ui/server/`: API Express + Sequelize
-- `petshop-ui/tests/server/`: testes do backend (Jest + Supertest)
-
----
-
-## Guia de uso
-
-Veja o passo a passo em: [docs/GUIA-DE-USO.md](docs/GUIA-DE-USO.md)
-
-## Evidências (MPS.Br Nível F)
-
-- Mapa de evidências: [docs/MPS-NIVEL-F-EVIDENCIAS.md](docs/MPS-NIVEL-F-EVIDENCIAS.md)
-- Requisitos (GRE): [docs/GRE-REQUISITOS.md](docs/GRE-REQUISITOS.md)
-- Checklist de qualidade (GQA): [docs/GQA-CHECKLIST.md](docs/GQA-CHECKLIST.md)
-- Acompanhamento do projeto (GPR): [docs/GPR-ACOMPANHAMENTO.md](docs/GPR-ACOMPANHAMENTO.md)
-- Plano/portfólio (GPP): [docs/GPP-PLANO.md](docs/GPP-PLANO.md)
-- Métricas (MED): [docs/MED-METRICAS.md](docs/MED-METRICAS.md)
-- Aquisição (RAP): [docs/RAP-AQUISICAO.md](docs/RAP-AQUISICAO.md)
-
----
+- Node.js (recomendado 18+)
+- MySQL em execução
 
 ## Como rodar
 
