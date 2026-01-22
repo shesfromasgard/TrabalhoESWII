@@ -7,27 +7,24 @@ import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { AppointmentCard } from '@/features/reception/components/AppointmentCard';
 import { AppointmentFilters } from '@/features/reception/components/AppointmentFilters';
-import { applyAppointmentFilters, countActiveFilters, defaultAppointmentFilters } from '@/features/reception/filters';
-import { useReception } from '@/features/reception/store';
+import { appointmentsMock } from '@/features/reception/mockData';
+import { countActiveFilters, defaultAppointmentFilters } from '@/features/reception/filters';
 
 export default function DashboardScreen() {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
 
-  const { appointments } = useReception();
-
   const [filters, setFilters] = useState(defaultAppointmentFilters);
   const [appliedFilters, setAppliedFilters] = useState(defaultAppointmentFilters);
 
-  const filtered = applyAppointmentFilters(appointments, appliedFilters);
-  const vet = filtered.filter((a) => a.kind === 'VET');
-  const grooming = filtered.filter((a) => a.kind === 'GROOMING');
+  const vet = appointmentsMock.filter((a) => a.kind === 'VET');
+  const grooming = appointmentsMock.filter((a) => a.kind === 'GROOMING');
 
   return (
     <ScrollView style={{ backgroundColor: palette.background }} contentContainerStyle={styles.container}>
       <View style={styles.header}>
         <Text style={[styles.title, { color: palette.text }]}>Recepção</Text>
-        <Text style={[styles.subtitle, { color: palette.mutedText }]}>Agenda (filtros + cancelamento)</Text>
+        <Text style={[styles.subtitle, { color: palette.mutedText }]}>Agenda do dia (UI com dados mockados)</Text>
       </View>
 
       <AppointmentFilters

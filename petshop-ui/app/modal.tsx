@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Alert, Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/Themed';
 import Colors from '@/constants/Colors';
@@ -9,43 +9,15 @@ import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { formatDatePtBr, formatTimeHHMM } from '@/features/reception/format';
-import { useReception } from '@/features/reception/store';
+import { appointmentsMock } from '@/features/reception/mockData';
 
 export default function ModalScreen() {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
   const params = useLocalSearchParams<{ id?: string }>();
-  const { appointments, cancelAppointment } = useReception();
-  const appointment = appointments.find((a) => a.id === params.id);
+  const appointment = appointmentsMock.find((a) => a.id === params.id);
 
   const startsAt = appointment ? new Date(appointment.startsAtISO) : null;
-
-  const requestCancel = () => {
-    if (!appointment) return;
-
-    if (Platform.OS === 'web') {
-      // react-native-web doesn't reliably support Alert.alert.
-      const w = globalThis.window;
-      const ok = w ? w.confirm('Tem certeza que deseja cancelar este agendamento?') : false;
-      if (!ok) return;
-      cancelAppointment(appointment.id);
-      if (w) w.alert('Agendamento cancelado com sucesso.');
-      router.back();
-      return;
-    }
-
-    Alert.alert('Cancelar agendamento', 'Tem certeza que deseja cancelar este agendamento?', [
-      { text: 'Não', style: 'cancel' },
-      {
-        text: 'Sim, cancelar',
-        style: 'destructive',
-        onPress: () => {
-          cancelAppointment(appointment.id);
-          Alert.alert('Cancelado', 'Agendamento cancelado com sucesso.', [{ text: 'OK', onPress: () => router.back() }]);
-        },
-      },
-    ]);
-  };
 
   return (
     <View style={[styles.container, { backgroundColor: palette.background }]}> 
@@ -76,13 +48,6 @@ export default function ModalScreen() {
             )}
 
             <View style={styles.actions}>
-              {appointment && appointment.status !== 'CANCELLED' && appointment.status !== 'DONE' ? (
-                <AppButton
-                  label="Cancelar agendamento"
-                  variant="danger"
-                  onPress={requestCancel}
-                />
-              ) : null}
               <AppButton label="Fechar" variant="secondary" onPress={() => router.back()} />
             </View>
           </View>
