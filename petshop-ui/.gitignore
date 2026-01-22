@@ -33,6 +33,12 @@ yarn-error.*
 # local env files
 .env*.local
 
+# API env (server)
+server/.env
+
+# server test outputs (coverage + junit)
+tests/results/
+
 # typescript
 *.tsbuildinfo
 
