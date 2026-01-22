@@ -16,72 +16,96 @@ Aplicação de Petshop com **app Expo (React Native/Web)** e **API Node/Express*
 
 ### 1) Instalar dependências
 
-No diretório [petshop-ui/](petshop-ui/):
+No diretório `petshop-ui/`:
 
-- `npm install`
+```bash
+npm install
+```
 
-### 2) Configurar banco da API
+### 2) Configurar o banco (MySQL)
 
-A API lê variáveis em `petshop-ui/server/.env`.
+Crie um banco e configure o arquivo `petshop-ui/server/.env` (este arquivo **não deve** ser commitado).
 
-Variáveis usadas:
+Exemplo de variáveis:
 
-- `PORT` (opcional, padrão `3001`)
-- `DB_HOST` (ex.: `localhost`)
-- `DB_PORT` (ex.: `3306`)
-- `DB_NAME` (ex.: `petshop`)
-- `DB_USER` (ex.: `root`)
-- `DB_PASSWORD`
-- `BCRYPT_SALT_ROUNDS` (opcional)
+```env
+PORT=3001
+DB_HOST=localhost
+DB_PORT=3306
+DB_NAME=petshop
+DB_USER=root
+DB_PASSWORD=sua_senha
+```
 
 ### 3) Subir a API
 
-No diretório [petshop-ui/](petshop-ui/):
+```bash
+npm run api:start
+```
 
-- `npm run api:start`
+Endpoints úteis:
+- `GET /api/health` — verifica API + conexão com o banco
+- `POST /api/auth/register` — cadastro (sem JWT por enquanto)
+- `POST /api/auth/login` — login (sem JWT por enquanto)
 
-Endpoints principais:
+### 4) Subir o app (Expo)
 
-- `GET /api/health`
-- `POST /api/auth/login`
-- `POST /api/auth/register`
-- `GET/POST /api/tutores`
-- `GET/POST /api/pacientes`
-- `GET/POST /api/veterinarios`
-- `GET/POST /api/responsaveis`
-- `GET /api/usuarios`
-- `GET/POST /api/agendamentos`
+Em outro terminal:
 
-### 4) Subir o app Expo
+```bash
+npm run start
+```
 
-No diretório [petshop-ui/](petshop-ui/):
+Atalhos:
+- `npm run web` — abre no navegador
+- `npm run android` — abre no emulador/dispositivo Android
 
-- `npm start`
+---
 
-Para web:
+## Funcionalidades (UI)
 
-- `npm run web`
+### Recepção (Dashboard)
 
-#### Importante (celular / Expo Go)
+- Lista de atendimentos (dados mockados/estado local nesta versão)
+- **Filtros**: tipo de atendimento, situação, intervalo de datas
+- Modal de detalhes por atendimento
+- **Cancelar atendimento** (altera status para `CANCELLED` no estado local)
 
-Se o app estiver rodando no celular, **não use `localhost`** para a API.
-Defina `EXPO_PUBLIC_API_URL` apontando para o IP do seu computador na rede, por exemplo:
+### Componentes importantes
 
-- PowerShell: ` $env:EXPO_PUBLIC_API_URL = 'http://192.168.0.10:3001' `
+- `components/ui/CalendarModal.tsx`: calendário modal reutilizável (seleção de data)
+- `features/reception/components/AppointmentFilters.tsx`: filtros com seletor de datas por calendário
 
-Depois rode `npm start`.
+---
 
 ## Testes
 
-No diretório [petshop-ui/](petshop-ui/):
+### Backend
 
-- `npm run test:server`
-- `npm run test:server:coverage`
+```bash
+npm run test:server
+```
 
-## Documentação (processo)
+Cobertura:
 
-- Plano (GPP): [docs/GPP-PLANO.md](docs/GPP-PLANO.md)
-- Acompanhamento (GPR): [docs/GPR-ACOMPANHAMENTO.md](docs/GPR-ACOMPANHAMENTO.md)
-- Checklist de qualidade (GQA): [docs/GQA-CHECKLIST.md](docs/GQA-CHECKLIST.md)
-- Requisitos (GRE): [docs/GRE-REQUISITOS.md](docs/GRE-REQUISITOS.md)
-- Aquisição (RAP): [docs/RAP-AQUISICAO.md](docs/RAP-AQUISICAO.md)
+```bash
+npm run test:server:coverage
+```
+
+A config do Jest do backend está em `petshop-ui/jest.server.config.cjs`.
+
+---
+
+## Observações técnicas
+
+- A API usa `dotenv` carregando `petshop-ui/server/.env`.
+- CORS está habilitado.
+- Autenticação atual é **simples** (não há JWT/sessão ainda).
+
+---
+
+## Próximos passos sugeridos
+
+- Persistir atendimentos no MySQL (CRUD de agendamentos) e trocar o dashboard de mock para API.
+- Implementar cancelamento persistente via endpoint (ex.: `PATCH /api/agendamentos/:id/cancelar`).
+- Adicionar JWT e proteção de rotas.
