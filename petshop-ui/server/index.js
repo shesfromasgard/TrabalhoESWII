@@ -16,6 +16,7 @@ const { createAgendamentosRouter } = require('./routes/agendamentos');
 const { createTutoresRouter } = require('./routes/tutores');
 const { createPacientesRouter } = require('./routes/pacientes');
 const { createVeterinariosRouter } = require('./routes/veterinarios');
+const { createResponsaveisRouter } = require('./routes/responsaveis');
 const { createUsuariosRouter } = require('./routes/usuarios');
 const { ensureDefaultUsuario } = require('./seed');
 
@@ -40,6 +41,7 @@ app.use('/api/agendamentos', createAgendamentosRouter(models));
 app.use('/api/tutores', createTutoresRouter(models));
 app.use('/api/pacientes', createPacientesRouter(models));
 app.use('/api/veterinarios', createVeterinariosRouter(models));
+app.use('/api/responsaveis', createResponsaveisRouter(models));
 app.use('/api/usuarios', createUsuariosRouter(models));
 
 app.get('/api/health', async (_req, res) => {

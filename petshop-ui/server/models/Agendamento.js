@@ -25,6 +25,11 @@ function defineAgendamento(sequelize) {
         allowNull: true,
         field: 'veterinario_id',
       },
+      responsavelId: {
+        type: DataTypes.BIGINT.UNSIGNED,
+        allowNull: true,
+        field: 'responsavel_id',
+      },
       criadoPorUsuarioId: {
         type: DataTypes.BIGINT.UNSIGNED,
         allowNull: false,

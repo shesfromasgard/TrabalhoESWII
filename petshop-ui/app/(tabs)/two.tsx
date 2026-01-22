@@ -8,7 +8,7 @@ import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { AppChip } from '@/components/ui/AppChip';
 import { AppTextField } from '@/components/ui/AppTextField';
-import { maskDateBR, maskPhoneBR, maskTimeHHMM } from '@/features/reception/inputMasks';
+import { maskPhoneBR } from '@/features/reception/inputMasks';
 import { API_BASE_URL, apiJson } from '@/lib/api';
 
 type AppointmentUiType = 'VET' | 'BANHO' | 'TOSA';
@@ -47,30 +47,118 @@ function mapUiTypeToApi(value: AppointmentUiType) {
   return value;
 }
 
-function parseDateTimeBR(dateBR: string, timeHHMM: string) {
-  // dateBR: dd/mm/aaaa, timeHHMM: hh:mm
-  const date = dateBR.trim();
-  const time = timeHHMM.trim();
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(date);
-  const matchTime = /^(\d{2}):(\d{2})$/.exec(time);
-  if (!match || !matchTime) return null;
+function getProfessionalPlaceholder(type: AppointmentUiType, vetsCount: number, responsaveisCount: number) {
+  if (type === 'VET') return vetsCount === 0 ? 'Cadastre um veterinário acima' : 'Toque para selecionar';
+  return responsaveisCount === 0 ? 'Cadastre um responsável acima' : 'Toque para selecionar';
+}
 
-  const dd = Number(match[1]);
-  const mm = Number(match[2]);
-  const yyyy = Number(match[3]);
-  const hh = Number(matchTime[1]);
-  const min = Number(matchTime[2]);
+function getProfessionalSelectUi({
+  type,
+  vetsCount,
+  responsaveisCount,
+  selectedVetName,
+  selectedResponsavelName,
+}: {
+  type: AppointmentUiType;
+  vetsCount: number;
+  responsaveisCount: number;
+  selectedVetName: string | null;
+  selectedResponsavelName: string | null;
+}) {
+  const isVet = type === 'VET';
+  return {
+    label: isVet ? 'Veterinário(a)' : 'Responsável (banho/tosa)',
+    value: isVet ? selectedVetName ?? undefined : selectedResponsavelName ?? undefined,
+    placeholder: getProfessionalPlaceholder(type, vetsCount, responsaveisCount),
+    disabled: isVet ? vetsCount === 0 : responsaveisCount === 0,
+  };
+}
 
-  if (!Number.isFinite(dd) || !Number.isFinite(mm) || !Number.isFinite(yyyy)) return null;
-  if (!Number.isFinite(hh) || !Number.isFinite(min)) return null;
-  if (mm < 1 || mm > 12) return null;
-  if (dd < 1 || dd > 31) return null;
-  if (hh < 0 || hh > 23) return null;
-  if (min < 0 || min > 59) return null;
+async function createAgendamentoFromState({
+  selectedPetId,
+  criadoPorUsuarioId,
+  type,
+  selectedVetId,
+  selectedResponsavelId,
+  scheduleDateIso,
+  scheduleTimeHHMM,
+  notes,
+  setIsLoading,
+  setStatusMessage,
+  onSuccess,
+}: {
+  selectedPetId: number | null;
+  criadoPorUsuarioId: number | null;
+  type: AppointmentUiType;
+  selectedVetId: number | null;
+  selectedResponsavelId: number | null;
+  scheduleDateIso: string;
+  scheduleTimeHHMM: string;
+  notes: string;
+  setIsLoading: (value: boolean) => void;
+  setStatusMessage: (value: string | null) => void;
+  onSuccess?: () => void;
+}) {
+  if (!selectedPetId) return;
 
-  const dt = new Date(yyyy, mm - 1, dd, hh, min, 0, 0);
-  if (Number.isNaN(dt.getTime())) return null;
-  return dt;
+  if (!criadoPorUsuarioId) {
+    Alert.alert('Erro', 'Nenhum usuário ativo encontrado no banco.');
+    setStatusMessage('Nenhum usuário ativo no banco para salvar o agendamento.');
+    return;
+  }
+
+  if (!scheduleDateIso || !scheduleTimeHHMM) {
+    Alert.alert('Erro', 'Selecione data e horário.');
+    setStatusMessage('Selecione data e horário.');
+    return;
+  }
+
+  if (!isWeekdayIsoDate(scheduleDateIso)) {
+    Alert.alert('Erro', 'O estabelecimento funciona apenas de segunda a sexta.');
+    setStatusMessage('Selecione um dia útil (segunda a sexta).');
+    return;
+  }
+
+  const inicioLocal = buildLocalDateTimeFromIsoAndHour(scheduleDateIso, scheduleTimeHHMM);
+  if (!inicioLocal) {
+    Alert.alert('Erro', 'Data/Hora inválidas.');
+    setStatusMessage('Data/Hora inválidas.');
+    return;
+  }
+
+  const now = new Date();
+  if (inicioLocal.getTime() < now.getTime()) {
+    Alert.alert('Erro', 'Não é permitido agendar em data/horário passado.');
+    setStatusMessage('Não é permitido agendar em data/horário passado.');
+    return;
+  }
+
+  setIsLoading(true);
+  try {
+    await apiJson<ApiItemResponse<unknown>>('/api/agendamentos', {
+      method: 'POST',
+      body: JSON.stringify({
+        pacienteId: selectedPetId,
+        criadoPorUsuarioId,
+        tipoAtendimento: mapUiTypeToApi(type),
+        inicio: inicioLocal.toISOString(),
+        observacoes: notes.trim().length > 0 ? notes.trim() : null,
+        veterinarioId: type === 'VET' ? selectedVetId : null,
+        responsavelId: type === 'VET' ? null : selectedResponsavelId,
+      }),
+    });
+
+    Alert.alert('Sucesso', 'Agendamento salvo no banco.');
+    setStatusMessage('Agendamento salvo no banco.');
+
+    onSuccess?.();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erro ao criar agendamento.';
+    Alert.alert('Erro', message);
+    setStatusMessage(`Erro ao criar agendamento: ${message}`);
+  } finally {
+    setIsLoading(false);
+  }
 }
 
 function normalizeDateOnlyInput(value: string): string | null {
@@ -109,7 +197,81 @@ function formatDateOnlyBR(isoDate: string): string {
   return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
+function getTodayIsoDate() {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function compareIsoDate(a: string, b: string) {
+  // Works for YYYY-MM-DD
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
+function getMinAllowedScheduleTimeForIsoDate(isoDate: string): string | null {
+  const todayIso = getTodayIsoDate();
+  const cmp = compareIsoDate(isoDate, todayIso);
+  if (cmp < 0) return null;
+  if (cmp > 0) return '07:00';
+
+  const now = new Date();
+  let hour = now.getHours();
+  const hasPartial = now.getMinutes() !== 0 || now.getSeconds() !== 0 || now.getMilliseconds() !== 0;
+  if (hasPartial) hour += 1;
+  if (hour < 7) hour = 7;
+  if (hour > 18) return null;
+  return `${String(hour).padStart(2, '0')}:00`;
+}
+
+function filterScheduleTimeOptionsForDate(
+  items: ReadonlyArray<OptionItem<string>>,
+  scheduleDateIso: string
+): ReadonlyArray<OptionItem<string>> {
+  const minTime = getMinAllowedScheduleTimeForIsoDate(scheduleDateIso);
+  if (!minTime) return [];
+  return items.filter((opt) => opt.value >= minTime);
+}
+
 type OptionItem<TValue extends string> = { value: TValue; label: string };
+
+const TIME_OPTIONS: ReadonlyArray<OptionItem<string>> = Array.from({ length: 12 }, (_, idx) => {
+  const hour = 7 + idx;
+  const hh = String(hour).padStart(2, '0');
+  const value = `${hh}:00`;
+  return { value, label: value };
+});
+
+function isWeekdayIsoDate(isoDate: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!match) return false;
+  const yyyy = Number(match[1]);
+  const mm = Number(match[2]);
+  const dd = Number(match[3]);
+  const dt = new Date(yyyy, mm - 1, dd);
+  const dow = dt.getDay();
+  return dow >= 1 && dow <= 5;
+}
+
+function buildLocalDateTimeFromIsoAndHour(isoDate: string, hhmm: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  const matchTime = /^(\d{2}):(\d{2})$/.exec(hhmm);
+  if (!match || !matchTime) return null;
+  const yyyy = Number(match[1]);
+  const mm = Number(match[2]);
+  const dd = Number(match[3]);
+  const hh = Number(matchTime[1]);
+  const min = Number(matchTime[2]);
+  if (mm < 1 || mm > 12) return null;
+  if (dd < 1 || dd > 31) return null;
+  if (hh < 0 || hh > 23) return null;
+  if (min !== 0) return null;
+  const dt = new Date(yyyy, mm - 1, dd, hh, 0, 0, 0);
+  if (Number.isNaN(dt.getTime())) return null;
+  return dt;
+}
 
 const PET_SEXO_OPTIONS: ReadonlyArray<OptionItem<'MACHO' | 'FEMEA' | 'NAO_INFORMADO'>> = [
   { value: 'MACHO', label: 'Macho' },
@@ -128,6 +290,8 @@ function CalendarModal({
   title,
   selectedDate,
   onSelectDate,
+  isDateDisabled,
+  disabledMessage,
   onClear,
   onClose,
 }: Readonly<{
@@ -135,6 +299,8 @@ function CalendarModal({
   title: string;
   selectedDate: string | null;
   onSelectDate: (isoDate: string) => void;
+  isDateDisabled?: (isoDate: string) => boolean;
+  disabledMessage?: string;
   onClear: () => void;
   onClose: () => void;
 }>) {
@@ -215,6 +381,12 @@ function CalendarModal({
 
             {days.map((cell, idx) => {
               const isSelected = Boolean(cell.iso && selectedDate && cell.iso === selectedDate);
+              const isDisabled = Boolean(cell.iso && isDateDisabled?.(cell.iso));
+              let opacity = 0;
+              if (cell.iso) {
+                opacity = 1;
+                if (isDisabled) opacity = 0.35;
+              }
               return (
                 <Pressable
                   // eslint-disable-next-line react/no-array-index-key
@@ -222,6 +394,10 @@ function CalendarModal({
                   disabled={!cell.iso}
                   onPress={() => {
                     if (!cell.iso) return;
+                    if (isDisabled) {
+                      Alert.alert('Indisponível', disabledMessage ?? 'Selecione uma data válida.');
+                      return;
+                    }
                     onSelectDate(cell.iso);
                   }}
                   style={({ pressed }) => {
@@ -232,7 +408,7 @@ function CalendarModal({
                     return [
                       styles.calendarCell,
                       {
-                        opacity: cell.iso ? 1 : 0,
+                        opacity,
                         backgroundColor,
                         borderColor: palette.border,
                       },
@@ -283,6 +459,13 @@ type Vet = {
   telefone: string | null;
 };
 
+type Responsavel = {
+  id: number;
+  nome: string;
+  email: string | null;
+  telefone: string | null;
+};
+
 type TutorDraft = {
   nome: string;
   email: string;
@@ -303,6 +486,12 @@ type PetDraft = {
 type VetDraft = {
   nome: string;
   crmv: string;
+  email: string;
+  telefone: string;
+};
+
+type ResponsavelDraft = {
+  nome: string;
   email: string;
   telefone: string;
 };
@@ -403,20 +592,25 @@ function filterVetsList(vets: ReadonlyArray<Vet>, query: string) {
   return vets.filter((v) => normalizeText([v.nome, v.crmv, v.telefone, v.email].filter(Boolean).join(' ')).includes(q));
 }
 
+function filterResponsaveisList(responsaveis: ReadonlyArray<Responsavel>, query: string) {
+  const q = normalizeText(query);
+  if (!q) return responsaveis;
+  return responsaveis.filter((r) => normalizeText([r.nome, r.telefone, r.email].filter(Boolean).join(' ')).includes(q));
+}
+
 function computeCanSubmit(
+  type: AppointmentUiType,
   selectedTutorId: number | null,
   selectedPetId: number | null,
-  date: string,
-  time: string,
-  selectedVetId: number | null
+  dateIso: string,
+  timeHHMM: string,
+  selectedVetId: number | null,
+  selectedResponsavelId: number | null
 ) {
-  return (
-    Boolean(selectedTutorId) &&
-    Boolean(selectedPetId) &&
-    date.trim().length > 0 &&
-    time.trim().length > 0 &&
-    Boolean(selectedVetId)
-  );
+  const hasCore = Boolean(selectedTutorId) && Boolean(selectedPetId) && dateIso.trim().length > 0 && timeHHMM.trim().length > 0;
+  if (!hasCore) return false;
+  if (type === 'VET') return Boolean(selectedVetId);
+  return Boolean(selectedResponsavelId);
 }
 
 function SelectField({
@@ -540,6 +734,7 @@ function useBootstrapData({
   setTutors,
   setPets,
   setVets,
+  setResponsaveis,
   setCriadoPorUsuarioId,
 }: {
   setIsLoading: (value: boolean) => void;
@@ -548,6 +743,7 @@ function useBootstrapData({
   setTutors: (value: Tutor[] | ((prev: Tutor[]) => Tutor[])) => void;
   setPets: (value: Pet[] | ((prev: Pet[]) => Pet[])) => void;
   setVets: (value: Vet[] | ((prev: Vet[]) => Vet[])) => void;
+  setResponsaveis: (value: Responsavel[] | ((prev: Responsavel[]) => Responsavel[])) => void;
   setCriadoPorUsuarioId: (value: number | null) => void;
 }) {
   useEffect(() => {
@@ -558,10 +754,11 @@ function useBootstrapData({
       setLoadError(null);
       setStatusMessage(null);
       try {
-        const [tutoresRes, pacientesRes, veterinariosRes, usuariosRes] = await Promise.all([
+        const [tutoresRes, pacientesRes, veterinariosRes, responsaveisRes, usuariosRes] = await Promise.all([
           apiJson<ApiListResponse<Tutor>>('/api/tutores?limit=500&ativo=true'),
           apiJson<ApiListResponse<Pet>>('/api/pacientes?limit=500&ativo=true'),
           apiJson<ApiListResponse<Vet>>('/api/veterinarios?limit=500&ativo=true'),
+          apiJson<ApiListResponse<Responsavel>>('/api/responsaveis?limit=500&ativo=true'),
           apiJson<ApiListResponse<{ id: number }>>('/api/usuarios?limit=1&ativo=true'),
         ]);
 
@@ -570,6 +767,7 @@ function useBootstrapData({
         setTutors(tutoresRes.items ?? []);
         setPets(pacientesRes.items ?? []);
         setVets(veterinariosRes.items ?? []);
+        setResponsaveis(responsaveisRes.items ?? []);
         setCriadoPorUsuarioId(usuariosRes.items?.[0]?.id ?? null);
 
         setStatusMessage(`Dados carregados do banco (${API_BASE_URL}).`);
@@ -586,7 +784,61 @@ function useBootstrapData({
     return () => {
       cancelled = true;
     };
-  }, [setCriadoPorUsuarioId, setIsLoading, setLoadError, setPets, setStatusMessage, setTutors, setVets]);
+  }, [setCriadoPorUsuarioId, setIsLoading, setLoadError, setPets, setResponsaveis, setStatusMessage, setTutors, setVets]);
+}
+
+function useResetProfessionalSelectionOnTypeChange({
+  type,
+  setSelectedVetId,
+  setSelectedResponsavelId,
+}: {
+  type: AppointmentUiType;
+  setSelectedVetId: (value: number | null) => void;
+  setSelectedResponsavelId: (value: number | null) => void;
+}) {
+  useEffect(() => {
+    if (type === 'VET') {
+      setSelectedResponsavelId(null);
+      return;
+    }
+    setSelectedVetId(null);
+  }, [type, setSelectedResponsavelId, setSelectedVetId]);
+}
+
+function openProfessionalSelectModal({
+  type,
+  setVetSelectOpen,
+  setResponsavelSelectOpen,
+}: {
+  type: AppointmentUiType;
+  setVetSelectOpen: (value: boolean) => void;
+  setResponsavelSelectOpen: (value: boolean) => void;
+}) {
+  if (type === 'VET') {
+    setVetSelectOpen(true);
+    return;
+  }
+  setResponsavelSelectOpen(true);
+}
+
+function buildDayBoundsLocalIso(isoDate: string): { startIso: string; endIso: string } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!match) return null;
+  const yyyy = Number(match[1]);
+  const mm = Number(match[2]);
+  const dd = Number(match[3]);
+  const start = new Date(yyyy, mm - 1, dd, 0, 0, 0, 0);
+  const end = new Date(yyyy, mm - 1, dd, 23, 59, 59, 999);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+  return { startIso: start.toISOString(), endIso: end.toISOString() };
+}
+
+function toHHMMFromIsoDateTime(value: string): string | null {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
 }
 
 export default function SchedulingScreen() {
@@ -594,14 +846,15 @@ export default function SchedulingScreen() {
   const palette = Colors[theme];
 
   const [type, setType] = useState<AppointmentUiType>('VET');
-  const [date, setDate] = useState('');
-  const [time, setTime] = useState('');
+  const [scheduleDateIso, setScheduleDateIso] = useState('');
+  const [scheduleTimeHHMM, setScheduleTimeHHMM] = useState('');
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
 
   const [tutors, setTutors] = useState<Tutor[]>([]);
   const [pets, setPets] = useState<Pet[]>([]);
   const [vets, setVets] = useState<Vet[]>([]);
+  const [responsaveis, setResponsaveis] = useState<Responsavel[]>([]);
 
   const [criadoPorUsuarioId, setCriadoPorUsuarioId] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -611,14 +864,17 @@ export default function SchedulingScreen() {
   const [selectedTutorId, setSelectedTutorId] = useState<number | null>(null);
   const [selectedPetId, setSelectedPetId] = useState<number | null>(null);
   const [selectedVetId, setSelectedVetId] = useState<number | null>(null);
+  const [selectedResponsavelId, setSelectedResponsavelId] = useState<number | null>(null);
 
   const [tutorModalOpen, setTutorModalOpen] = useState(false);
   const [petModalOpen, setPetModalOpen] = useState(false);
   const [vetModalOpen, setVetModalOpen] = useState(false);
+  const [responsavelModalOpen, setResponsavelModalOpen] = useState(false);
 
   const [tutorSelectOpen, setTutorSelectOpen] = useState(false);
   const [petSelectOpen, setPetSelectOpen] = useState(false);
   const [vetSelectOpen, setVetSelectOpen] = useState(false);
+  const [responsavelSelectOpen, setResponsavelSelectOpen] = useState(false);
 
   const [petSexoSelectOpen, setPetSexoSelectOpen] = useState(false);
   const [petSexoQuery, setPetSexoQuery] = useState('');
@@ -626,8 +882,125 @@ export default function SchedulingScreen() {
   const [petEspecieQuery, setPetEspecieQuery] = useState('');
   const [petNascimentoCalendarOpen, setPetNascimentoCalendarOpen] = useState(false);
 
+  const [scheduleDateCalendarOpen, setScheduleDateCalendarOpen] = useState(false);
+  const [scheduleTimeSelectOpen, setScheduleTimeSelectOpen] = useState(false);
+  const [scheduleTimeQuery, setScheduleTimeQuery] = useState('');
+
+  const [takenScheduleTimes, setTakenScheduleTimes] = useState<Set<string>>(() => new Set());
+
   const [tutorSelectMode, setTutorSelectMode] = useState<'schedule' | 'petDraft'>('schedule');
   const [returnToPetAfterTutorSelect, setReturnToPetAfterTutorSelect] = useState(false);
+
+  const todayIso = useMemo(() => getTodayIsoDate(), []);
+
+  const minAllowedTimeForSelectedDate = useMemo(() => {
+    if (!scheduleDateIso) return null;
+    return getMinAllowedScheduleTimeForIsoDate(scheduleDateIso);
+  }, [scheduleDateIso]);
+
+  const scheduleTimeDisabledReason = useMemo(() => {
+    if (!scheduleDateIso) return 'Selecione uma data primeiro.';
+    if (type === 'VET' && !selectedVetId) return 'Selecione um(a) veterinário(a) primeiro.';
+    if (type !== 'VET' && !selectedResponsavelId) return 'Selecione um responsável primeiro.';
+    if (!minAllowedTimeForSelectedDate) return 'Sem horários disponíveis para essa data.';
+    return null;
+  }, [minAllowedTimeForSelectedDate, scheduleDateIso, selectedResponsavelId, selectedVetId, type]);
+
+  const scheduleTimeDisabled = useMemo(
+    () => Boolean(scheduleTimeDisabledReason),
+    [scheduleTimeDisabledReason]
+  );
+
+  const scheduleTimePlaceholder = useMemo(() => {
+    if (!scheduleDateIso) return 'Selecione a data primeiro';
+    if (type === 'VET' && !selectedVetId) return 'Selecione o(a) veterinário(a) primeiro';
+    if (type !== 'VET' && !selectedResponsavelId) return 'Selecione o responsável primeiro';
+    if (!minAllowedTimeForSelectedDate) return 'Sem horários disponíveis (escolha outra data)';
+    return 'Toque para selecionar (07:00 a 18:00)';
+  }, [minAllowedTimeForSelectedDate, scheduleDateIso, selectedResponsavelId, selectedVetId, type]);
+
+  const petBirthdateIsDisabled = useMemo(() => {
+    return (isoDate: string) => compareIsoDate(isoDate, todayIso) > 0;
+  }, [todayIso]);
+
+  const scheduleDateIsDisabled = useMemo(() => {
+    return (isoDate: string) => {
+      if (compareIsoDate(isoDate, todayIso) < 0) return true;
+      if (!isWeekdayIsoDate(isoDate)) return true;
+      if (isoDate === todayIso) return getMinAllowedScheduleTimeForIsoDate(isoDate) === null;
+      return false;
+    };
+  }, [todayIso]);
+
+  useEffect(() => {
+    if (!scheduleDateIso) return;
+
+    const minTime = getMinAllowedScheduleTimeForIsoDate(scheduleDateIso);
+    if (!minTime) {
+      if (scheduleTimeHHMM) setScheduleTimeHHMM('');
+      return;
+    }
+
+    if (scheduleTimeHHMM && scheduleTimeHHMM < minTime) {
+      setScheduleTimeHHMM('');
+    }
+  }, [scheduleDateIso, scheduleTimeHHMM]);
+
+  useEffect(() => {
+    if (!scheduleDateIso) {
+      setTakenScheduleTimes(new Set());
+      return;
+    }
+
+    const bounds = buildDayBoundsLocalIso(scheduleDateIso);
+    if (!bounds) {
+      setTakenScheduleTimes(new Set());
+      return;
+    }
+
+    const dayBounds = bounds;
+
+    const professionalId = type === 'VET' ? selectedVetId : selectedResponsavelId;
+    if (!professionalId) {
+      setTakenScheduleTimes(new Set());
+      return;
+    }
+
+    let cancelled = false;
+    async function loadTaken() {
+      try {
+        const params = new URLSearchParams();
+        params.set('limit', '200');
+        params.set('inicioGte', dayBounds.startIso);
+        params.set('inicioLte', dayBounds.endIso);
+        if (type === 'VET') params.set('veterinarioId', String(professionalId));
+        else params.set('responsavelId', String(professionalId));
+
+        const res = await apiJson<ApiListResponse<{ inicio: string }>>(`/api/agendamentos?${params.toString()}`);
+        if (cancelled) return;
+        const times = new Set(
+          (res.items ?? [])
+            .map((it) => toHHMMFromIsoDateTime(it.inicio))
+            .filter((t) => t !== null)
+        );
+        setTakenScheduleTimes(times);
+      } catch {
+        if (!cancelled) setTakenScheduleTimes(new Set());
+      }
+    }
+
+    loadTaken();
+    return () => {
+      cancelled = true;
+    };
+  }, [scheduleDateIso, selectedResponsavelId, selectedVetId, type]);
+
+  useEffect(() => {
+    if (!scheduleTimeHHMM) return;
+    if (takenScheduleTimes.has(scheduleTimeHHMM)) setScheduleTimeHHMM('');
+  }, [scheduleTimeHHMM, takenScheduleTimes]);
+
+  useResetProfessionalSelectionOnTypeChange({ type, setSelectedVetId, setSelectedResponsavelId });
 
   useBootstrapData({
     setIsLoading,
@@ -636,12 +1009,14 @@ export default function SchedulingScreen() {
     setTutors,
     setPets,
     setVets,
+    setResponsaveis,
     setCriadoPorUsuarioId,
   });
 
   const [tutorQuery, setTutorQuery] = useState('');
   const [petQuery, setPetQuery] = useState('');
   const [vetQuery, setVetQuery] = useState('');
+  const [responsavelQuery, setResponsavelQuery] = useState('');
 
   const filteredPetSexoOptions = useMemo(
     () => filterOptionsByLabel(PET_SEXO_OPTIONS, petSexoQuery),
@@ -677,6 +1052,12 @@ export default function SchedulingScreen() {
     telefone: '',
   });
 
+  const [responsavelDraft, setResponsavelDraft] = useState<ResponsavelDraft>({
+    nome: '',
+    email: '',
+    telefone: '',
+  });
+
   const selectedTutor = useMemo(
     () => (selectedTutorId ? tutors.find((t) => t.id === selectedTutorId) ?? null : null),
     [selectedTutorId, tutors]
@@ -694,6 +1075,11 @@ export default function SchedulingScreen() {
   const selectedVet = useMemo(
     () => (selectedVetId ? vets.find((v) => v.id === selectedVetId) ?? null : null),
     [selectedVetId, vets]
+  );
+
+  const selectedResponsavel = useMemo(
+    () => (selectedResponsavelId ? responsaveis.find((r) => r.id === selectedResponsavelId) ?? null : null),
+    [selectedResponsavelId, responsaveis]
   );
 
   const petsForSelectedTutor = useMemo(() => getPetsForTutor(pets, selectedTutorId), [pets, selectedTutorId]);
@@ -717,12 +1103,75 @@ export default function SchedulingScreen() {
 
   const filteredVets = useMemo(() => filterVetsList(vets, vetQuery), [vets, vetQuery]);
 
+  const filteredResponsaveis = useMemo(
+    () => filterResponsaveisList(responsaveis, responsavelQuery),
+    [responsaveis, responsavelQuery]
+  );
+
+  const filteredScheduleTimeOptions = useMemo(
+    () => {
+      const filtered = filterOptionsByLabel(TIME_OPTIONS, scheduleTimeQuery);
+      if (!scheduleDateIso) return filtered;
+      const allowed = filterScheduleTimeOptionsForDate(filtered, scheduleDateIso);
+      return allowed.filter((opt) => !takenScheduleTimes.has(opt.value));
+    },
+    [scheduleTimeQuery, scheduleDateIso, takenScheduleTimes]
+  );
+
   const canSubmit = useMemo(
-    () => computeCanSubmit(selectedTutorId, selectedPetId, date, time, selectedVetId),
-    [selectedTutorId, selectedPetId, date, time, selectedVetId]
+    () =>
+      computeCanSubmit(
+        type,
+        selectedTutorId,
+        selectedPetId,
+        scheduleDateIso,
+        scheduleTimeHHMM,
+        selectedVetId,
+        selectedResponsavelId
+      ),
+    [type, selectedTutorId, selectedPetId, scheduleDateIso, scheduleTimeHHMM, selectedVetId, selectedResponsavelId]
   );
 
   const typeLabel = getTypeLabel(type);
+
+  const professionalSelectUi = useMemo(
+    () =>
+      getProfessionalSelectUi({
+        type,
+        vetsCount: vets.length,
+        responsaveisCount: responsaveis.length,
+        selectedVetName: selectedVet?.nome ?? null,
+        selectedResponsavelName: selectedResponsavel?.nome ?? null,
+      }),
+    [type, vets.length, responsaveis.length, selectedVet?.nome, selectedResponsavel?.nome]
+  );
+
+  const handleClearAgendamento = () => {
+    setType('VET');
+    setScheduleDateIso('');
+    setScheduleTimeHHMM('');
+    setSelectedTutorId(null);
+    setSelectedPetId(null);
+    setSelectedVetId(null);
+    setSelectedResponsavelId(null);
+    setPhone('');
+    setNotes('');
+  };
+
+  const handleCreateAgendamento = () =>
+    createAgendamentoFromState({
+      selectedPetId,
+      criadoPorUsuarioId,
+      type,
+      selectedVetId,
+      selectedResponsavelId,
+      scheduleDateIso,
+      scheduleTimeHHMM,
+      notes,
+      setIsLoading,
+      setStatusMessage,
+      onSuccess: handleClearAgendamento,
+    });
 
   return (
     <ScrollView style={{ backgroundColor: palette.background }} contentContainerStyle={styles.container}>
@@ -747,6 +1196,7 @@ export default function SchedulingScreen() {
             />
             <AppButton label="Cadastrar pet" variant="secondary" onPress={() => setPetModalOpen(true)} />
             <AppButton label="Cadastrar veterinário" variant="secondary" onPress={() => setVetModalOpen(true)} />
+            <AppButton label="Cadastrar responsável" variant="secondary" onPress={() => setResponsavelModalOpen(true)} />
           </View>
           <LoadStatusLines
             palette={palette}
@@ -769,26 +1219,36 @@ export default function SchedulingScreen() {
 
           <View style={styles.row}>
             <View style={styles.field}>
-              <AppTextField
+              <SelectField
                 label="Data"
-                value={date}
-                onChangeText={(t) => setDate(maskDateBR(t))}
-                placeholder="dd/mm/aaaa"
-                keyboardType="numeric"
-                maxLength={10}
+                value={scheduleDateIso ? formatDateOnlyBR(scheduleDateIso) : undefined}
+                placeholder="Toque para escolher no calendário"
+                onPress={() => setScheduleDateCalendarOpen(true)}
               />
             </View>
             <View style={styles.field}>
-              <AppTextField
+              <SelectField
                 label="Hora"
-                value={time}
-                onChangeText={(t) => setTime(maskTimeHHMM(t))}
-                placeholder="hh:mm"
-                keyboardType="numeric"
-                maxLength={5}
+                value={scheduleTimeHHMM || undefined}
+                placeholder={scheduleTimePlaceholder}
+                onPress={() => {
+                  if (scheduleTimeDisabledReason) {
+                    Alert.alert('Indisponível', scheduleTimeDisabledReason);
+                    return;
+                  }
+                  setScheduleTimeQuery('');
+                  setScheduleTimeSelectOpen(true);
+                }}
+                disabled={scheduleTimeDisabled}
               />
             </View>
           </View>
+
+          {scheduleDateIso && !minAllowedTimeForSelectedDate ? (
+            <Text style={[styles.hint, { color: palette.mutedText }]}>
+              Sem horários disponíveis para a data selecionada. Escolha outra data.
+            </Text>
+          ) : null}
         </View>
       </AppCard>
 
@@ -830,11 +1290,11 @@ export default function SchedulingScreen() {
         <View style={styles.cardContent}>
           <Text style={[styles.sectionTitle, { color: palette.text }]}>Profissional e observações</Text>
           <SelectField
-            label={type === 'VET' ? 'Veterinário(a)' : 'Responsável'}
-            value={selectedVet?.nome}
-            placeholder={vets.length === 0 ? 'Cadastre um veterinário acima' : 'Toque para selecionar'}
-            onPress={() => setVetSelectOpen(true)}
-            disabled={vets.length === 0}
+            label={professionalSelectUi.label}
+            value={professionalSelectUi.value}
+            placeholder={professionalSelectUi.placeholder}
+            onPress={() => openProfessionalSelectModal({ type, setVetSelectOpen, setResponsavelSelectOpen })}
+            disabled={professionalSelectUi.disabled}
           />
           <AppTextField label="Observações" value={notes} onChangeText={setNotes} placeholder={`Detalhes para ${typeLabel.toLowerCase()}`} autoCapitalize="sentences" />
         </View>
@@ -843,60 +1303,13 @@ export default function SchedulingScreen() {
       <View style={styles.actions}>
         <AppButton
           label="Criar agendamento"
-          onPress={async () => {
-            try {
-              if (!selectedPetId || !selectedVetId) return;
-              if (!criadoPorUsuarioId) {
-                Alert.alert('Erro', 'Nenhum usuário ativo encontrado no banco.');
-                setStatusMessage('Nenhum usuário ativo no banco para salvar o agendamento.');
-                return;
-              }
-
-              const inicio = parseDateTimeBR(date, time);
-              if (!inicio) {
-                Alert.alert('Erro', 'Data/Hora inválidas.');
-                setStatusMessage('Data/Hora inválidas.');
-                return;
-              }
-
-              setIsLoading(true);
-              await apiJson<ApiItemResponse<unknown>>('/api/agendamentos', {
-                method: 'POST',
-                body: JSON.stringify({
-                  pacienteId: selectedPetId,
-                  veterinarioId: selectedVetId,
-                  criadoPorUsuarioId,
-                  tipoAtendimento: mapUiTypeToApi(type),
-                  inicio: inicio.toISOString(),
-                  observacoes: notes.trim().length > 0 ? notes.trim() : null,
-                }),
-              });
-
-              Alert.alert('Sucesso', 'Agendamento salvo no banco.');
-              setStatusMessage('Agendamento salvo no banco.');
-            } catch (error) {
-              const message = error instanceof Error ? error.message : 'Erro ao criar agendamento.';
-              Alert.alert('Erro', message);
-              setStatusMessage(`Erro ao criar agendamento: ${message}`);
-            } finally {
-              setIsLoading(false);
-            }
-          }}
+          onPress={handleCreateAgendamento}
           disabled={!canSubmit}
         />
         <AppButton
           label="Limpar"
           variant="secondary"
-          onPress={() => {
-            setType('VET');
-            setDate('');
-            setTime('');
-            setSelectedTutorId(null);
-            setSelectedPetId(null);
-            setSelectedVetId(null);
-            setPhone('');
-            setNotes('');
-          }}
+          onPress={handleClearAgendamento}
         />
       </View>
 
@@ -1081,6 +1494,12 @@ export default function SchedulingScreen() {
                       return;
                     }
 
+                    if (nascimentoNorm && compareIsoDate(nascimentoNorm, getTodayIsoDate()) > 0) {
+                      setStatusMessage('Nascimento não pode ser no futuro.');
+                      Alert.alert('Erro', 'Nascimento não pode ser no futuro.');
+                      return;
+                    }
+
                     setIsLoading(true);
                     const res = await apiJson<ApiItemResponse<Pet>>('/api/pacientes', {
                       method: 'POST',
@@ -1133,6 +1552,8 @@ export default function SchedulingScreen() {
         visible={petNascimentoCalendarOpen}
         title="Selecionar nascimento"
         selectedDate={petDraft.nascimento ? normalizeDateOnlyInput(petDraft.nascimento) : null}
+        isDateDisabled={petBirthdateIsDisabled}
+        disabledMessage="Nascimento não pode ser no futuro."
         onSelectDate={(isoDate) => {
           setPetDraft((prev) => ({ ...prev, nascimento: isoDate }));
           setPetNascimentoCalendarOpen(false);
@@ -1142,6 +1563,45 @@ export default function SchedulingScreen() {
           setPetNascimentoCalendarOpen(false);
         }}
         onClose={() => setPetNascimentoCalendarOpen(false)}
+      />
+
+      <CalendarModal
+        visible={scheduleDateCalendarOpen}
+        title="Selecionar data do agendamento"
+        selectedDate={scheduleDateIso || null}
+        isDateDisabled={scheduleDateIsDisabled}
+        disabledMessage="Selecione um dia útil a partir de hoje (com horários disponíveis)."
+        onSelectDate={(isoDate) => {
+          if (!isWeekdayIsoDate(isoDate)) {
+            Alert.alert('Indisponível', 'O estabelecimento funciona apenas de segunda a sexta.');
+            return;
+          }
+          setScheduleDateIso(isoDate);
+          setScheduleTimeHHMM('');
+          setScheduleDateCalendarOpen(false);
+        }}
+        onClear={() => {
+          setScheduleDateIso('');
+          setScheduleTimeHHMM('');
+          setScheduleDateCalendarOpen(false);
+        }}
+        onClose={() => setScheduleDateCalendarOpen(false)}
+      />
+
+      <SelectListModal<OptionItem<string>>
+        visible={scheduleTimeSelectOpen}
+        title="Selecionar horário"
+        query={scheduleTimeQuery}
+        onChangeQuery={setScheduleTimeQuery}
+        items={filteredScheduleTimeOptions}
+        getKey={(item) => item.value}
+        renderTitle={(item) => item.label}
+        onSelect={(item) => {
+          setScheduleTimeHHMM(item.value);
+          setScheduleTimeSelectOpen(false);
+        }}
+        onClose={() => setScheduleTimeSelectOpen(false)}
+        emptyHint="Nenhum horário encontrado."
       />
 
       <ModalScaffold
@@ -1215,6 +1675,75 @@ export default function SchedulingScreen() {
                 label="Limpar"
                 variant="secondary"
                 onPress={() => setVetDraft({ nome: '', crmv: '', email: '', telefone: '' })}
+              />
+            </View>
+          </View>
+        </AppCard>
+      </ModalScaffold>
+
+      <ModalScaffold
+        visible={responsavelModalOpen}
+        title="Cadastrar responsável (banho/tosa)"
+        onClose={() => setResponsavelModalOpen(false)}>
+        <AppCard>
+          <View style={styles.cardContent}>
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>Dados do responsável</Text>
+            <AppTextField
+              label="Nome*"
+              value={responsavelDraft.nome}
+              onChangeText={(t) => setResponsavelDraft((prev) => ({ ...prev, nome: t }))}
+              placeholder="Ex.: João da Silva"
+              autoCapitalize="words"
+            />
+            <AppTextField
+              label="Email"
+              value={responsavelDraft.email}
+              onChangeText={(t) => setResponsavelDraft((prev) => ({ ...prev, email: t.trim() }))}
+              placeholder="ex.: responsavel@email.com"
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+            <AppTextField
+              label="Telefone"
+              value={responsavelDraft.telefone}
+              onChangeText={(t) => setResponsavelDraft((prev) => ({ ...prev, telefone: maskPhoneBR(t) }))}
+              placeholder="(11) 99999-9999"
+              keyboardType="phone-pad"
+            />
+
+            <View style={styles.modalActions}>
+              <AppButton
+                label="Salvar responsável"
+                disabled={responsavelDraft.nome.trim().length === 0}
+                onPress={async () => {
+                  try {
+                    setIsLoading(true);
+                    const res = await apiJson<ApiItemResponse<Responsavel>>('/api/responsaveis', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        nome: responsavelDraft.nome,
+                        email: responsavelDraft.email,
+                        telefone: responsavelDraft.telefone,
+                      }),
+                    });
+
+                    const newResp = res.item;
+                    setResponsaveis((prev) => [newResp, ...prev]);
+                    setSelectedResponsavelId(newResp.id);
+                    setResponsavelDraft({ nome: '', email: '', telefone: '' });
+                    setResponsavelModalOpen(false);
+                  } catch (error) {
+                    const message = error instanceof Error ? error.message : 'Erro ao salvar responsável.';
+                    Alert.alert('Erro', message);
+                  } finally {
+                    setIsLoading(false);
+                  }
+                }}
+              />
+              <AppButton
+                label="Limpar"
+                variant="secondary"
+                onPress={() => setResponsavelDraft({ nome: '', email: '', telefone: '' })}
               />
             </View>
           </View>
@@ -1304,6 +1833,28 @@ export default function SchedulingScreen() {
         onSelect={(v) => {
           setSelectedVetId(v.id);
           setVetSelectOpen(false);
+        }}
+      />
+
+      <SelectListModal<Responsavel>
+        visible={responsavelSelectOpen}
+        title="Selecionar responsável"
+        query={responsavelQuery}
+        onChangeQuery={setResponsavelQuery}
+        items={filteredResponsaveis}
+        getKey={(r) => String(r.id)}
+        renderTitle={(r) => r.nome}
+        renderSubtitle={(r) => [r.telefone, r.email].filter(Boolean).join(' • ')}
+        emptyHint={responsaveis.length === 0 ? 'Nenhum responsável cadastrado.' : 'Nenhum responsável encontrado para a busca.'}
+        actionLabel="Cadastrar novo responsável"
+        onAction={() => {
+          setResponsavelSelectOpen(false);
+          setResponsavelModalOpen(true);
+        }}
+        onClose={() => setResponsavelSelectOpen(false)}
+        onSelect={(r) => {
+          setSelectedResponsavelId(r.id);
+          setResponsavelSelectOpen(false);
         }}
       />
 

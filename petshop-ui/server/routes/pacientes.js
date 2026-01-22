@@ -15,6 +15,14 @@ function parseDateOnly(value) {
   return s;
 }
 
+function getTodayIsoDateLocal() {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 function normalizeEspecie(value) {
   if (!value) return null;
   const raw = String(value).trim().toUpperCase();
@@ -70,6 +78,13 @@ function validateCreatePacienteBody(body) {
   const nascimentoNorm = nascimento ? parseDateOnly(nascimento) : null;
   if (nascimento && !nascimentoNorm) {
     return { error: 'nascimento deve ser YYYY-MM-DD.' };
+  }
+
+  if (nascimentoNorm) {
+    const todayIso = getTodayIsoDateLocal();
+    if (nascimentoNorm > todayIso) {
+      return { error: 'nascimento não pode ser no futuro.' };
+    }
   }
 
   return {

@@ -6,6 +6,20 @@ const { Op } = require('sequelize');
 
 const { createAgendamentosRouter } = require('../../server/routes/agendamentos');
 
+function nextWeekdayLocalDateTimeString(hour) {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(hour, 0, 0, 0);
+  while (d.getDay() === 0 || d.getDay() === 6) {
+    d.setDate(d.getDate() + 1);
+  }
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(hour).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}T${hh}:00:00`;
+}
+
 function makeApp(models) {
   const app = express();
   app.use(express.json());
@@ -24,11 +38,13 @@ describe('Agendamentos routes', () => {
       Paciente: function Paciente() {},
       Tutor: function Tutor() {},
       Veterinario: function Veterinario() {},
+      Responsavel: function Responsavel() {},
       Usuario: function Usuario() {},
     });
 
+    const inicioGte = new Date(nextWeekdayLocalDateTimeString(10)).toISOString();
     const res = await request(app).get(
-      '/api/agendamentos?limit=10&situacao=AGENDADO&tipoAtendimento=BANHO&inicioGte=2026-01-01T10:00:00.000Z'
+      `/api/agendamentos?limit=10&situacao=AGENDADO&tipoAtendimento=BANHO&inicioGte=${encodeURIComponent(inicioGte)}`
     );
 
     expect(res.status).toBe(200);
@@ -55,6 +71,7 @@ describe('Agendamentos routes', () => {
       Paciente: function Paciente() {},
       Tutor: function Tutor() {},
       Veterinario: function Veterinario() {},
+      Responsavel: function Responsavel() {},
       Usuario: function Usuario() {},
     });
 
@@ -64,12 +81,13 @@ describe('Agendamentos routes', () => {
     expect(res.body.error).toContain('pacienteId');
   });
 
-  test('POST /api/agendamentos -> 400 quando fim <= inicio', async () => {
+  test('POST /api/agendamentos -> 400 quando TOSA sem responsavelId', async () => {
     const app = makeApp({
-      Agendamento: { create: jest.fn() },
+      Agendamento: { create: jest.fn(), findOne: jest.fn(async () => null) },
       Paciente: function Paciente() {},
       Tutor: function Tutor() {},
       Veterinario: function Veterinario() {},
+      Responsavel: function Responsavel() {},
       Usuario: function Usuario() {},
     });
 
@@ -79,17 +97,17 @@ describe('Agendamentos routes', () => {
         pacienteId: 1,
         criadoPorUsuarioId: 2,
         tipoAtendimento: 'TOSA',
-        inicio: '2026-01-01T10:00:00.000Z',
-        fim: '2026-01-01T10:00:00.000Z',
+        inicio: nextWeekdayLocalDateTimeString(10),
       });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toContain('fim');
+    expect(res.body.error).toContain('responsavelId');
   });
 
   test('POST /api/agendamentos -> 201 e retorna item criado', async () => {
     const Agendamento = {
       create: jest.fn(async (payload) => ({ id: 123, ...payload })),
+      findOne: jest.fn(async () => null),
     };
 
     const app = makeApp({
@@ -97,6 +115,7 @@ describe('Agendamentos routes', () => {
       Paciente: function Paciente() {},
       Tutor: function Tutor() {},
       Veterinario: function Veterinario() {},
+      Responsavel: function Responsavel() {},
       Usuario: function Usuario() {},
     });
 
@@ -104,9 +123,11 @@ describe('Agendamentos routes', () => {
       .post('/api/agendamentos')
       .send({
         pacienteId: 1,
+        veterinarioId: 10,
         criadoPorUsuarioId: 2,
         tipoAtendimento: 'VETERINARIO',
-        inicio: '2026-01-01T10:00:00.000Z',
+        // sem timezone para evitar flutuação por fuso horário no teste
+        inicio: nextWeekdayLocalDateTimeString(10),
         observacoes: 'Checkup',
       });
 
@@ -115,10 +136,73 @@ describe('Agendamentos routes', () => {
     expect(Agendamento.create).toHaveBeenCalledWith(
       expect.objectContaining({
         pacienteId: 1,
+        veterinarioId: 10,
         criadoPorUsuarioId: 2,
         tipoAtendimento: 'VETERINARIO',
         situacao: 'AGENDADO',
+        fim: expect.any(Date),
       })
     );
+  });
+
+  test('POST /api/agendamentos -> 400 quando inicio está no passado', async () => {
+    const app = makeApp({
+      Agendamento: { create: jest.fn(), findOne: jest.fn(async () => null) },
+      Paciente: function Paciente() {},
+      Tutor: function Tutor() {},
+      Veterinario: function Veterinario() {},
+      Responsavel: function Responsavel() {},
+      Usuario: function Usuario() {},
+    });
+
+    const past = new Date();
+    past.setHours(10, 0, 0, 0);
+    past.setDate(past.getDate() - 1);
+    while (past.getDay() === 0 || past.getDay() === 6) {
+      past.setDate(past.getDate() - 1);
+    }
+
+    const res = await request(app)
+      .post('/api/agendamentos')
+      .send({
+        pacienteId: 1,
+        veterinarioId: 10,
+        criadoPorUsuarioId: 2,
+        tipoAtendimento: 'VETERINARIO',
+        inicio: past.toISOString(),
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('passado');
+  });
+
+  test('POST /api/agendamentos -> 400 quando já existe conflito do mesmo veterinário no horário', async () => {
+    const Agendamento = {
+      create: jest.fn(async (payload) => ({ id: 1, ...payload })),
+      findOne: jest.fn(async () => ({ id: 999 })),
+    };
+
+    const app = makeApp({
+      Agendamento,
+      Paciente: function Paciente() {},
+      Tutor: function Tutor() {},
+      Veterinario: function Veterinario() {},
+      Responsavel: function Responsavel() {},
+      Usuario: function Usuario() {},
+    });
+
+    const res = await request(app)
+      .post('/api/agendamentos')
+      .send({
+        pacienteId: 1,
+        veterinarioId: 10,
+        criadoPorUsuarioId: 2,
+        tipoAtendimento: 'VETERINARIO',
+        inicio: nextWeekdayLocalDateTimeString(10),
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('já possui');
+    expect(Agendamento.create).not.toHaveBeenCalled();
   });
 });
