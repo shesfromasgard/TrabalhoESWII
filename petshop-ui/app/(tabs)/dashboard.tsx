@@ -1,14 +1,73 @@
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Text } from '@/components/Themed';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { AppointmentCard } from '@/features/reception/components/AppointmentCard';
 import { AppointmentFilters } from '@/features/reception/components/AppointmentFilters';
-import { appointmentsMock } from '@/features/reception/mockData';
 import { countActiveFilters, defaultAppointmentFilters } from '@/features/reception/filters';
+import type { Appointment, AppointmentStatus, Species } from '@/features/reception/types';
+import { apiJson } from '@/lib/api';
+
+type ApiAgendamento = {
+  id: number;
+  tipoAtendimento: 'VETERINARIO' | 'BANHO' | 'TOSA';
+  situacao: 'AGENDADO' | 'EM_ANDAMENTO' | 'CONCLUIDO' | 'CANCELADO';
+  inicio: string;
+  observacoes?: string | null;
+  paciente: {
+    id: number;
+    nome: string;
+    especie: string;
+    raca?: string | null;
+    tutor: {
+      nome: string;
+      telefone?: string | null;
+    };
+  };
+  veterinario?: {
+    nome: string;
+  } | null;
+};
+
+type ApiListResponse<T> = { items: T[] };
+
+function mapSituacaoToStatus(value: ApiAgendamento['situacao']): AppointmentStatus {
+  if (value === 'AGENDADO') return 'SCHEDULED';
+  if (value === 'EM_ANDAMENTO') return 'IN_PROGRESS';
+  if (value === 'CONCLUIDO') return 'DONE';
+  return 'CANCELLED';
+}
+
+function mapEspecie(value: string): Species {
+  const hay = String(value ?? '').trim().toLowerCase().normalize('NFD').replaceAll(/[\u0300-\u036f]/g, '');
+  if (hay.includes('gato')) return 'GATO';
+  if (hay.includes('cao') || hay.includes('cachorro')) return 'CACHORRO';
+  return 'OUTRO';
+}
+
+function mapApiAgendamentoToUi(value: ApiAgendamento): Appointment {
+  const kind = value.tipoAtendimento === 'VETERINARIO' ? 'VET' : 'GROOMING';
+
+  return {
+    id: String(value.id),
+    kind,
+    status: mapSituacaoToStatus(value.situacao),
+    startsAtISO: value.inicio,
+    patient: {
+      id: String(value.paciente.id),
+      name: value.paciente.nome,
+      species: mapEspecie(value.paciente.especie),
+      breed: value.paciente.raca ?? undefined,
+      ownerName: value.paciente.tutor.nome,
+      phone: value.paciente.tutor.telefone ?? undefined,
+    },
+    professionalName: value.veterinario?.nome ?? '—',
+    notes: value.observacoes ?? undefined,
+  };
+}
 
 export default function DashboardScreen() {
   const theme = useColorScheme() ?? 'light';
@@ -17,14 +76,44 @@ export default function DashboardScreen() {
   const [filters, setFilters] = useState(defaultAppointmentFilters);
   const [appliedFilters, setAppliedFilters] = useState(defaultAppointmentFilters);
 
-  const vet = appointmentsMock.filter((a) => a.kind === 'VET');
-  const grooming = appointmentsMock.filter((a) => a.kind === 'GROOMING');
+  const [items, setItems] = useState<Appointment[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const res = await apiJson<ApiListResponse<ApiAgendamento>>('/api/agendamentos?limit=200');
+        const mapped = (res.items ?? []).map(mapApiAgendamentoToUi);
+        if (!cancelled) setItems(mapped);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Erro ao carregar agendamentos.';
+        if (!cancelled) setError(message);
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const vet = useMemo(() => items.filter((a) => a.kind === 'VET'), [items]);
+  const grooming = useMemo(() => items.filter((a) => a.kind === 'GROOMING'), [items]);
 
   return (
     <ScrollView style={{ backgroundColor: palette.background }} contentContainerStyle={styles.container}>
       <View style={styles.header}>
         <Text style={[styles.title, { color: palette.text }]}>Recepção</Text>
-        <Text style={[styles.subtitle, { color: palette.mutedText }]}>Agenda do dia (UI com dados mockados)</Text>
+        <Text style={[styles.subtitle, { color: palette.mutedText }]}>Agenda (dados do banco)</Text>
+        {isLoading ? <Text style={[styles.subtitle, { color: palette.mutedText }]}>Carregando...</Text> : null}
+        {error ? <Text style={[styles.subtitle, { color: palette.mutedText }]}>{error}</Text> : null}
       </View>
 
       <AppointmentFilters

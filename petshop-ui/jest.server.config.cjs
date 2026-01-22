@@ -1,8 +1,3 @@
-/**
- * Config Jest APENAS para o backend (server/).
- * Mantém o Expo/React Native fora da pipeline de teste deste commit.
- */
-
 module.exports = {
   testEnvironment: 'node',
   testMatch: ['<rootDir>/tests/server/**/*.test.js'],

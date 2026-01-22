@@ -41,6 +41,12 @@ tests/results/
 coverage-server/
 test-results/
 
+# API env (server)
+server/.env
+
+# server test outputs (coverage + junit)
+tests/results/
+
 # typescript
 *.tsbuildinfo
 

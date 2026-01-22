@@ -1,0 +1,10 @@
+{
+  "name": "trabalho-eswii",
+  "private": true,
+  "scripts": {
+    "api:start": "node petshop-ui/server/index.js",
+    "web": "npm --prefix petshop-ui run web",
+    "start": "npm --prefix petshop-ui run start",
+    "test:server": "npm --prefix petshop-ui run test:server"
+  }
+}
