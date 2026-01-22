@@ -73,6 +73,8 @@ export default function DashboardScreen() {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
 
+  const { appointments } = useReception();
+
   const [filters, setFilters] = useState(defaultAppointmentFilters);
   const [appliedFilters, setAppliedFilters] = useState(defaultAppointmentFilters);
 

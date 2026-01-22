@@ -109,6 +109,33 @@ export default function ModalScreen() {
 
   const startsAt = appointment ? new Date(appointment.startsAtISO) : null;
 
+  const requestCancel = () => {
+    if (!appointment) return;
+
+    if (Platform.OS === 'web') {
+      // react-native-web doesn't reliably support Alert.alert.
+      const w = globalThis.window;
+      const ok = w ? w.confirm('Tem certeza que deseja cancelar este agendamento?') : false;
+      if (!ok) return;
+      cancelAppointment(appointment.id);
+      if (w) w.alert('Agendamento cancelado com sucesso.');
+      router.back();
+      return;
+    }
+
+    Alert.alert('Cancelar agendamento', 'Tem certeza que deseja cancelar este agendamento?', [
+      { text: 'Não', style: 'cancel' },
+      {
+        text: 'Sim, cancelar',
+        style: 'destructive',
+        onPress: () => {
+          cancelAppointment(appointment.id);
+          Alert.alert('Cancelado', 'Agendamento cancelado com sucesso.', [{ text: 'OK', onPress: () => router.back() }]);
+        },
+      },
+    ]);
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: palette.background }]}> 
       <Stack.Screen options={{ title: 'Detalhes' }} />
@@ -140,6 +167,13 @@ export default function ModalScreen() {
             )}
 
             <View style={styles.actions}>
+              {appointment && appointment.status !== 'CANCELLED' && appointment.status !== 'DONE' ? (
+                <AppButton
+                  label="Cancelar agendamento"
+                  variant="danger"
+                  onPress={requestCancel}
+                />
+              ) : null}
               <AppButton label="Fechar" variant="secondary" onPress={() => router.back()} />
             </View>
           </View>
