@@ -7,8 +7,9 @@ import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { AppointmentCard } from '@/features/reception/components/AppointmentCard';
 import { AppointmentFilters } from '@/features/reception/components/AppointmentFilters';
-import { countActiveFilters, defaultAppointmentFilters } from '@/features/reception/filters';
+import { applyAppointmentFilters, countActiveFilters, defaultAppointmentFilters } from '@/features/reception/filters';
 import type { Appointment, AppointmentStatus, Species } from '@/features/reception/types';
+import { useReception } from '@/features/reception/store';
 import { apiJson } from '@/lib/api';
 
 type ApiAgendamento = {
@@ -73,10 +74,11 @@ export default function DashboardScreen() {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
 
+  const { appointments, setAppointments } = useReception();
+
   const [filters, setFilters] = useState(defaultAppointmentFilters);
   const [appliedFilters, setAppliedFilters] = useState(defaultAppointmentFilters);
 
-  const [items, setItems] = useState<Appointment[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -89,7 +91,7 @@ export default function DashboardScreen() {
       try {
         const res = await apiJson<ApiListResponse<ApiAgendamento>>('/api/agendamentos?limit=200');
         const mapped = (res.items ?? []).map(mapApiAgendamentoToUi);
-        if (!cancelled) setItems(mapped);
+        if (!cancelled) setAppointments(mapped);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Erro ao carregar agendamentos.';
         if (!cancelled) setError(message);
@@ -104,14 +106,18 @@ export default function DashboardScreen() {
     };
   }, []);
 
-  const vet = useMemo(() => items.filter((a) => a.kind === 'VET'), [items]);
-  const grooming = useMemo(() => items.filter((a) => a.kind === 'GROOMING'), [items]);
+  const filtered = useMemo(
+    () => applyAppointmentFilters(appointments, appliedFilters),
+    [appointments, appliedFilters]
+  );
+  const vet = useMemo(() => filtered.filter((a) => a.kind === 'VET'), [filtered]);
+  const grooming = useMemo(() => filtered.filter((a) => a.kind === 'GROOMING'), [filtered]);
 
   return (
     <ScrollView style={{ backgroundColor: palette.background }} contentContainerStyle={styles.container}>
       <View style={styles.header}>
         <Text style={[styles.title, { color: palette.text }]}>Recepção</Text>
-        <Text style={[styles.subtitle, { color: palette.mutedText }]}>Agenda (dados do banco)</Text>
+        <Text style={[styles.subtitle, { color: palette.mutedText }]}>Agenda (filtros + cancelamento)</Text>
         {isLoading ? <Text style={[styles.subtitle, { color: palette.mutedText }]}>Carregando...</Text> : null}
         {error ? <Text style={[styles.subtitle, { color: palette.mutedText }]}>{error}</Text> : null}
       </View>
