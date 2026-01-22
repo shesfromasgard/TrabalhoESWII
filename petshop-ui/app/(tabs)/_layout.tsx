@@ -1,10 +1,11 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { Tabs, router } from 'expo-router';
+import { Tabs, router, Redirect } from 'expo-router';
 import { Pressable } from 'react-native';
 
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { useClientOnlyValue } from '@/components/useClientOnlyValue';
+import { useAuth } from '@/features/auth/AuthContext';
 
 // You can explore the built-in icon families and icons on the web at https://icons.expo.fyi/
 function TabBarIcon(props: Readonly<{
@@ -18,9 +19,14 @@ function LogoutHeaderButton() {
   const colorScheme = useColorScheme();
   const color = Colors[colorScheme ?? 'light'].text;
 
+  const { logout } = useAuth();
+
   return (
     <Pressable
-      onPress={() => router.replace('/login')}
+      onPress={() => {
+        logout();
+        router.replace('/login');
+      }}
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, paddingHorizontal: 14 })}>
       <FontAwesome name="sign-out" size={18} color={color} />
     </Pressable>
@@ -32,6 +38,11 @@ const scheduleTabIcon = ({ color }: { color: string }) => <TabBarIcon name="cale
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
+  const { user } = useAuth();
+
+  if (!user) {
+    return <Redirect href="/login" />;
+  }
 
   return (
     <Tabs
