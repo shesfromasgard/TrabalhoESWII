@@ -10,6 +10,8 @@ const express = require('express');
 const cors = require('cors');
 
 const { createSequelize, checkDatabaseConnection } = require('./db');
+const { initModels } = require('./models');
+const { createAuthRouter } = require('./routes/auth');
 
 const app = express();
 app.use(cors());
@@ -17,6 +19,9 @@ app.use(express.json({ limit: '1mb' }));
 
 const port = Number(process.env.PORT || 3001);
 const sequelize = createSequelize();
+const models = initModels(sequelize);
+
+app.use('/api/auth', createAuthRouter(models));
 
 app.get('/api/health', async (_req, res) => {
   try {
