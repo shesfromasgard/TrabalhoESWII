@@ -6,11 +6,12 @@ import { Text } from '@/components/Themed';
 import { AppCard } from '@/components/ui/AppCard';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppChip } from '@/components/ui/AppChip';
-import { CalendarModal } from '@/components/ui/CalendarModal';
+import { AppTextField } from '@/components/ui/AppTextField';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
-import { countActiveFilters, formatIsoToDateBR, parseDateBRToIso } from '@/features/reception/filters';
+import { countActiveFilters } from '@/features/reception/filters';
 import type { AppointmentFiltersState, ServiceStatus, ServiceType } from '@/features/reception/filters';
+import { maskDateBR } from '@/features/reception/inputMasks';
 
 type Props = {
   value: AppointmentFiltersState;
@@ -23,24 +24,12 @@ function toggle<T extends string>(list: readonly T[], value: T): T[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 }
 
-export function AppointmentFilters({ value, onChange, onApply, onClear }: Readonly<Props>) {
+export function AppointmentFilters({ value, onChange }: Readonly<Props>) {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
 
   const [open, setOpen] = useState(false);
-  const [datePicker, setDatePicker] = useState<'from' | 'to' | null>(null);
   const activeCount = useMemo(() => countActiveFilters(value), [value]);
-
-  const selectedIsoDate = useMemo(() => {
-    let dateText = '';
-    if (datePicker === 'from') {
-      dateText = value.dateFrom;
-    } else if (datePicker === 'to') {
-      dateText = value.dateTo;
-    }
-    if (!dateText.trim()) return undefined;
-    return parseDateBRToIso(dateText) ?? undefined;
-  }, [datePicker, value.dateFrom, value.dateTo]);
 
   const setServiceType = (type: ServiceType) => {
     onChange({ ...value, serviceTypes: toggle(value.serviceTypes, type) });
@@ -80,20 +69,24 @@ export function AppointmentFilters({ value, onChange, onApply, onClear }: Readon
               <Text style={[styles.blockTitle, { color: palette.text }]}>Data de atendimento</Text>
               <View style={styles.dates}>
                 <View style={styles.dateField}>
-                  <Pressable
-                    onPress={() => setDatePicker('from')}
-                    style={({ pressed }) => [styles.datePressable, { borderColor: palette.border, backgroundColor: palette.card, opacity: pressed ? 0.9 : 1 }]}>
-                    <Text style={[styles.dateLabel, { color: palette.mutedText }]}>De</Text>
-                    <Text style={[styles.dateValue, { color: palette.text }]}>{value.dateFrom.trim() ? value.dateFrom : 'Selecionar'}</Text>
-                  </Pressable>
+                  <AppTextField
+                    label="De"
+                    value={value.dateFrom}
+                    onChangeText={(t) => onChange({ ...value, dateFrom: maskDateBR(t) })}
+                    placeholder="dd/mm/aaaa"
+                    keyboardType="numeric"
+                    maxLength={10}
+                  />
                 </View>
                 <View style={styles.dateField}>
-                  <Pressable
-                    onPress={() => setDatePicker('to')}
-                    style={({ pressed }) => [styles.datePressable, { borderColor: palette.border, backgroundColor: palette.card, opacity: pressed ? 0.9 : 1 }]}>
-                    <Text style={[styles.dateLabel, { color: palette.mutedText }]}>Até</Text>
-                    <Text style={[styles.dateValue, { color: palette.text }]}>{value.dateTo.trim() ? value.dateTo : 'Selecionar'}</Text>
-                  </Pressable>
+                  <AppTextField
+                    label="Até"
+                    value={value.dateTo}
+                    onChangeText={(t) => onChange({ ...value, dateTo: maskDateBR(t) })}
+                    placeholder="dd/mm/aaaa"
+                    keyboardType="numeric"
+                    maxLength={10}
+                  />
                 </View>
               </View>
             </View>
@@ -117,22 +110,6 @@ export function AppointmentFilters({ value, onChange, onApply, onClear }: Readon
             </View>
           </View>
         ) : null}
-
-        <CalendarModal
-          visible={datePicker !== null}
-          title={datePicker === 'from' ? 'Data inicial' : 'Data final'}
-          selectedIsoDate={selectedIsoDate}
-          onClose={() => setDatePicker(null)}
-          onSelect={(iso) => {
-            const next = formatIsoToDateBR(iso);
-            if (datePicker === 'from') {
-              onChange({ ...value, dateFrom: next });
-            } else if (datePicker === 'to') {
-              onChange({ ...value, dateTo: next });
-            }
-            setDatePicker(null);
-          }}
-        />
       </View>
     </AppCard>
   );
@@ -185,22 +162,6 @@ const styles = StyleSheet.create({
     minWidth: 180,
     flexGrow: 1,
     flexBasis: 240,
-  },
-  datePressable: {
-    height: 44,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    justifyContent: 'center',
-    gap: 2,
-  },
-  dateLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  dateValue: {
-    fontSize: 13,
-    fontWeight: '800',
   },
   actions: {
     marginTop: 2,
