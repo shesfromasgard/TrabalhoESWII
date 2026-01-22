@@ -13,6 +13,7 @@ type Props = {
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   keyboardType?: TextInputProps['keyboardType'];
   maxLength?: number;
+  editable?: boolean;
 };
 
 export function AppTextField({
@@ -24,6 +25,7 @@ export function AppTextField({
   autoCapitalize = 'none',
   keyboardType = 'default',
   maxLength,
+  editable = true,
 }: Readonly<Props>) {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
@@ -40,6 +42,7 @@ export function AppTextField({
         autoCapitalize={autoCapitalize}
         keyboardType={keyboardType}
         maxLength={maxLength}
+        editable={editable}
         style={[
           styles.input,
           {
