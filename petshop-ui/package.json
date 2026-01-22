@@ -9,8 +9,13 @@
     "web": "expo start --web",
     "api:start": "node server/index.js",
     "api:dev": "nodemon --watch server --ext js,json --exec node server/index.js",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "lint:report": "node -e \"require('fs').mkdirSync('tests/results', { recursive: true })\" && eslint . -f json -o tests/results/eslint-report.json",
     "test:server": "jest -c jest.server.config.cjs",
-    "test:server:coverage": "jest -c jest.server.config.cjs --coverage"
+    "test:server:coverage": "jest -c jest.server.config.cjs --coverage",
+    "test:ui": "vitest run",
+    "test:ui:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -40,12 +45,20 @@
   },
   "devDependencies": {
     "@types/react": "~19.1.0",
+    "@eslint/js": "^9.19.0",
+    "@vitest/coverage-v8": "^2.1.9",
+    "eslint": "^9.19.0",
+    "eslint-plugin-react": "^7.37.4",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^15.14.0",
     "jest": "^30.2.0",
     "jest-junit": "^16.0.0",
     "nodemon": "^3.1.11",
     "react-test-renderer": "19.1.0",
     "supertest": "^7.2.2",
-    "typescript": "~5.9.2"
+    "typescript": "~5.9.2",
+    "typescript-eslint": "^8.23.0",
+    "vitest": "^2.1.9"
   },
   "private": true,
   "description": "",

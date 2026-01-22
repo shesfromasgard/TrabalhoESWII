@@ -40,6 +40,8 @@ export default function TabLayout() {
   const colorScheme = useColorScheme();
   const { user } = useAuth();
 
+  const headerShown = useClientOnlyValue(false, true);
+
   if (!user) {
     return <Redirect href="/login" />;
   }
@@ -50,7 +52,7 @@ export default function TabLayout() {
         tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
         // Disable the static render of the header on web
         // to prevent a hydration error in React Navigation v6.
-        headerShown: useClientOnlyValue(false, true),
+        headerShown,
         headerRight: LogoutHeaderButton,
       }}>
       <Tabs.Screen

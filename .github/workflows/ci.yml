@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "feature/**", "fix/**", "hotfix/**"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: petshop-ui
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: petshop-ui/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test (backend)
+        run: npm run test:server
+
+      - name: Test (unit TS)
+        run: npm run test:ui
