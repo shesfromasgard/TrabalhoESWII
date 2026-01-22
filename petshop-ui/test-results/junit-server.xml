@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="5" failures="0" errors="0" time="1.092">
+  <testsuite name="Auth routes (entrada do usuário)" errors="0" failures="0" skipped="0" timestamp="2026-01-22T02:21:23" time="0.97" tests="5">
+    <testcase classname="Auth routes (entrada do usuário) POST /api/auth/login -&gt; 400 quando faltam campos" name="Auth routes (entrada do usuário) POST /api/auth/login -&gt; 400 quando faltam campos" time="0.044">
+    </testcase>
+    <testcase classname="Auth routes (entrada do usuário) POST /api/auth/login -&gt; 401 quando usuário não existe/ativo" name="Auth routes (entrada do usuário) POST /api/auth/login -&gt; 401 quando usuário não existe/ativo" time="0.005">
+    </testcase>
+    <testcase classname="Auth routes (entrada do usuário) POST /api/auth/login -&gt; 401 quando senha está incorreta" name="Auth routes (entrada do usuário) POST /api/auth/login -&gt; 401 quando senha está incorreta" time="0.004">
+    </testcase>
+    <testcase classname="Auth routes (entrada do usuário) POST /api/auth/login -&gt; 200 quando credenciais corretas (retorna usuário sanitizado)" name="Auth routes (entrada do usuário) POST /api/auth/login -&gt; 200 quando credenciais corretas (retorna usuário sanitizado)" time="0.004">
+    </testcase>
+    <testcase classname="Auth routes (entrada do usuário) POST /api/auth/register -&gt; 201 e não retorna hash" name="Auth routes (entrada do usuário) POST /api/auth/register -&gt; 201 e não retorna hash" time="0.006">
+    </testcase>
+  </testsuite>
+</testsuites>

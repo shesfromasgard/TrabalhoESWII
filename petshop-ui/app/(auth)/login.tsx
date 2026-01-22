@@ -1,5 +1,5 @@
 import { Stack, router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/Themed';
@@ -8,15 +8,43 @@ import { useColorScheme } from '@/components/useColorScheme';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { AppTextField } from '@/components/ui/AppTextField';
+import { login } from '@/features/auth/api';
+import { useAuth } from '@/features/auth/AuthContext';
 
 export default function LoginScreen() {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
 
+  const { user, setUser } = useAuth();
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorText, setErrorText] = useState<string | null>(null);
 
   const canSubmit = useMemo(() => email.trim().length > 0 && password.trim().length > 0, [email, password]);
+
+  useEffect(() => {
+    if (user) {
+      router.replace('/dashboard');
+    }
+  }, [user]);
+
+  const onSubmit = async () => {
+    if (!canSubmit || submitting) return;
+    setSubmitting(true);
+    setErrorText(null);
+    try {
+      const nextUser = await login(email, password);
+      setUser(nextUser);
+      router.replace('/dashboard');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Falha no login';
+      setErrorText(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <View style={[styles.page, { backgroundColor: palette.background }]}> 
@@ -53,10 +81,14 @@ export default function LoginScreen() {
                 secureTextEntry
               />
 
+              {errorText ? (
+                <Text style={[styles.errorText, { color: palette.dangerText }]}>{errorText}</Text>
+              ) : null}
+
               <AppButton
                 label="Entrar"
-                onPress={() => router.replace('/dashboard')}
-                disabled={!canSubmit}
+                onPress={onSubmit}
+                disabled={!canSubmit || submitting}
               />
             </View>
           </AppCard>
@@ -106,6 +138,10 @@ const styles = StyleSheet.create({
   formHint: {
     fontSize: 13,
     marginBottom: 6,
+  },
+  errorText: {
+    fontSize: 12,
+    lineHeight: 16,
   },
   smallPrint: {
     fontSize: 12,
