@@ -1,4 +1,4 @@
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
 
 import { Text } from '@/components/Themed';
 import Colors from '@/constants/Colors';
@@ -11,7 +11,8 @@ type Props = {
   placeholder?: string;
   secureTextEntry?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
-  keyboardType?: 'default' | 'email-address';
+  keyboardType?: TextInputProps['keyboardType'];
+  maxLength?: number;
 };
 
 export function AppTextField({
@@ -22,6 +23,7 @@ export function AppTextField({
   secureTextEntry,
   autoCapitalize = 'none',
   keyboardType = 'default',
+  maxLength,
 }: Readonly<Props>) {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
@@ -37,6 +39,7 @@ export function AppTextField({
         secureTextEntry={secureTextEntry}
         autoCapitalize={autoCapitalize}
         keyboardType={keyboardType}
+        maxLength={maxLength}
         style={[
           styles.input,
           {

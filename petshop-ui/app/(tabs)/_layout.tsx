@@ -28,7 +28,7 @@ function LogoutHeaderButton() {
 }
 
 const dashboardTabIcon = ({ color }: { color: string }) => <TabBarIcon name="calendar" color={color} />;
-const patientsTabIcon = ({ color }: { color: string }) => <TabBarIcon name="paw" color={color} />;
+const scheduleTabIcon = ({ color }: { color: string }) => <TabBarIcon name="calendar-plus-o" color={color} />;
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
@@ -52,8 +52,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="two"
         options={{
-          title: 'Pacientes',
-          tabBarIcon: patientsTabIcon,
+          title: 'Agendamento',
+          tabBarIcon: scheduleTabIcon,
         }}
       />
     </Tabs>

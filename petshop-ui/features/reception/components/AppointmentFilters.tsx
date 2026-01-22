@@ -11,6 +11,7 @@ import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { countActiveFilters } from '@/features/reception/filters';
 import type { AppointmentFiltersState, ServiceStatus, ServiceType } from '@/features/reception/filters';
+import { maskDateBR } from '@/features/reception/inputMasks';
 
 type Props = {
   value: AppointmentFiltersState;
@@ -71,16 +72,20 @@ export function AppointmentFilters({ value, onChange }: Readonly<Props>) {
                   <AppTextField
                     label="De"
                     value={value.dateFrom}
-                    onChangeText={(dateFrom) => onChange({ ...value, dateFrom })}
+                    onChangeText={(t) => onChange({ ...value, dateFrom: maskDateBR(t) })}
                     placeholder="dd/mm/aaaa"
+                    keyboardType="numeric"
+                    maxLength={10}
                   />
                 </View>
                 <View style={styles.dateField}>
                   <AppTextField
                     label="Até"
                     value={value.dateTo}
-                    onChangeText={(dateTo) => onChange({ ...value, dateTo })}
+                    onChangeText={(t) => onChange({ ...value, dateTo: maskDateBR(t) })}
                     placeholder="dd/mm/aaaa"
+                    keyboardType="numeric"
+                    maxLength={10}
                   />
                 </View>
               </View>
