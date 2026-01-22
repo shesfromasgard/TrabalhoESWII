@@ -95,6 +95,35 @@ function createAgendamentosRouter(models) {
     }
   });
 
+  router.get('/:id', async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isFinite(id) || id <= 0) {
+        return res.status(400).json({ error: 'id inválido.' });
+      }
+
+      const item = await Agendamento.findByPk(id, {
+        include: [
+          {
+            model: Paciente,
+            as: 'paciente',
+            required: true,
+            include: [{ model: Tutor, as: 'tutor', required: true }],
+          },
+          { model: Veterinario, as: 'veterinario', required: false },
+          { model: Usuario, as: 'criadoPorUsuario', required: true },
+        ],
+      });
+
+      if (!item) return res.status(404).json({ error: 'Agendamento não encontrado.' });
+      return res.json({ item });
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.error(err);
+      return res.status(500).json({ error: 'Erro ao buscar agendamento.' });
+    }
+  });
+
   router.post('/', async (req, res) => {
     try {
       const validated = validateCreateAgendamentoBody(req.body);

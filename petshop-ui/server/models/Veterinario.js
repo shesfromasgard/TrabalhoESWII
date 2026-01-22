@@ -17,11 +17,15 @@ function defineVeterinario(sequelize) {
         allowNull: false,
       },
       crmv: {
-        type: DataTypes.STRING(30),
+        type: DataTypes.STRING(50),
         allowNull: true,
       },
-      especialidade: {
-        type: DataTypes.STRING(80),
+      email: {
+        type: DataTypes.STRING(180),
+        allowNull: true,
+      },
+      telefone: {
+        type: DataTypes.STRING(20),
         allowNull: true,
       },
       ativo: {

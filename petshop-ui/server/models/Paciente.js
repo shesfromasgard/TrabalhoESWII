@@ -22,23 +22,25 @@ function definePaciente(sequelize) {
         allowNull: false,
       },
       especie: {
-        type: DataTypes.STRING(40),
+        type: DataTypes.ENUM('CACHORRO', 'GATO', 'PASSARINHO', 'OUTRO'),
         allowNull: false,
       },
       raca: {
-        type: DataTypes.STRING(60),
+        type: DataTypes.STRING(120),
         allowNull: true,
       },
       sexo: {
-        type: DataTypes.ENUM('M', 'F'),
-        allowNull: true,
+        type: DataTypes.ENUM('MACHO', 'FEMEA', 'NAO_INFORMADO'),
+        allowNull: false,
+        defaultValue: 'NAO_INFORMADO',
       },
       nascimento: {
         type: DataTypes.DATEONLY,
         allowNull: true,
+        field: 'data_nascimento',
       },
       observacoes: {
-        type: DataTypes.TEXT,
+        type: DataTypes.STRING(500),
         allowNull: true,
       },
       ativo: {

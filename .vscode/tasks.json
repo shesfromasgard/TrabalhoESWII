@@ -1,0 +1,60 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Petshop API: start (MySQL)",
+			"type": "shell",
+			"command": "node",
+			"args": [
+				"petshop-ui/server/index.js"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"presentation": {
+				"reveal": "always",
+				"panel": "dedicated",
+				"clear": false
+			}
+		},
+		{
+			"label": "Petshop UI: start (web)",
+			"type": "shell",
+			"command": "npm",
+			"args": [
+				"--prefix",
+				"petshop-ui",
+				"run",
+				"web"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"presentation": {
+				"reveal": "always",
+				"panel": "dedicated",
+				"clear": false
+			}
+		},
+		{
+			"label": "Petshop API: health check",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"Invoke-RestMethod -Method Get -Uri http://localhost:3001/api/health | ConvertTo-Json -Depth 5"
+			],
+			"problemMatcher": [],
+			"isBackground": false
+		},
+		{
+			"label": "Petshop: dev (web + api)",
+			"dependsOn": [
+				"Petshop API: start (MySQL)",
+				"Petshop UI: start (web)"
+			],
+			"dependsOrder": "parallel",
+			"problemMatcher": [],
+			"isBackground": true
+		}
+	]
+}

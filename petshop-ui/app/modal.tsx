@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Platform, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
 
 import { Text } from '@/components/Themed';
 import Colors from '@/constants/Colors';
@@ -9,13 +10,102 @@ import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { formatDatePtBr, formatTimeHHMM } from '@/features/reception/format';
-import { appointmentsMock } from '@/features/reception/mockData';
+import type { Appointment, AppointmentStatus, Species } from '@/features/reception/types';
+import { apiJson } from '@/lib/api';
+
+type ApiAgendamento = {
+  id: number;
+  tipoAtendimento: 'VETERINARIO' | 'BANHO' | 'TOSA';
+  situacao: 'AGENDADO' | 'EM_ANDAMENTO' | 'CONCLUIDO' | 'CANCELADO';
+  inicio: string;
+  observacoes?: string | null;
+  paciente: {
+    id: number;
+    nome: string;
+    especie: string;
+    raca?: string | null;
+    tutor: {
+      nome: string;
+      telefone?: string | null;
+    };
+  };
+  veterinario?: {
+    nome: string;
+  } | null;
+};
+
+type ApiItemResponse<T> = { item: T };
+
+function mapSituacaoToStatus(value: ApiAgendamento['situacao']): AppointmentStatus {
+  if (value === 'AGENDADO') return 'SCHEDULED';
+  if (value === 'EM_ANDAMENTO') return 'IN_PROGRESS';
+  if (value === 'CONCLUIDO') return 'DONE';
+  return 'CANCELLED';
+}
+
+function mapEspecie(value: string): Species {
+  const hay = String(value ?? '').trim().toLowerCase().normalize('NFD').replaceAll(/[\u0300-\u036f]/g, '');
+  if (hay.includes('gato')) return 'GATO';
+  if (hay.includes('cao') || hay.includes('cachorro')) return 'CACHORRO';
+  return 'OUTRO';
+}
+
+function mapApiAgendamentoToUi(value: ApiAgendamento): Appointment {
+  const kind = value.tipoAtendimento === 'VETERINARIO' ? 'VET' : 'GROOMING';
+
+  return {
+    id: String(value.id),
+    kind,
+    status: mapSituacaoToStatus(value.situacao),
+    startsAtISO: value.inicio,
+    patient: {
+      id: String(value.paciente.id),
+      name: value.paciente.nome,
+      species: mapEspecie(value.paciente.especie),
+      breed: value.paciente.raca ?? undefined,
+      ownerName: value.paciente.tutor.nome,
+      phone: value.paciente.tutor.telefone ?? undefined,
+    },
+    professionalName: value.veterinario?.nome ?? '—',
+    notes: value.observacoes ?? undefined,
+  };
+}
 
 export default function ModalScreen() {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
   const params = useLocalSearchParams<{ id?: string }>();
-  const appointment = appointmentsMock.find((a) => a.id === params.id);
+  const [appointment, setAppointment] = useState<Appointment | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        setError(null);
+        setAppointment(null);
+
+        const id = params.id ? Number(params.id) : null;
+        if (!id || !Number.isFinite(id)) {
+          setError('ID inválido.');
+          return;
+        }
+
+        const res = await apiJson<ApiItemResponse<ApiAgendamento>>(`/api/agendamentos/${id}`);
+        const mapped = mapApiAgendamentoToUi(res.item);
+        if (!cancelled) setAppointment(mapped);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Erro ao carregar agendamento.';
+        if (!cancelled) setError(message);
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [params.id]);
 
   const startsAt = appointment ? new Date(appointment.startsAtISO) : null;
 
@@ -44,7 +134,9 @@ export default function ModalScreen() {
                 ) : null}
               </>
             ) : (
-              <Text style={[styles.subtitle, { color: palette.mutedText }]}>Nenhum item encontrado para este id.</Text>
+              <Text style={[styles.subtitle, { color: palette.mutedText }]}>
+                {error ?? 'Carregando...'}
+              </Text>
             )}
 
             <View style={styles.actions}>

@@ -8,6 +8,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "api:start": "node server/index.js",
+    "api:check:pacientes-especie": "node server/scripts/check-pacientes-especie.js",
     "test:server": "jest -c jest.server.config.cjs",
     "test:server:coverage": "jest -c jest.server.config.cjs"
   },

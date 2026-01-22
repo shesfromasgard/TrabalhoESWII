@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/Themed';
 import Colors from '@/constants/Colors';
@@ -9,8 +9,252 @@ import { AppCard } from '@/components/ui/AppCard';
 import { AppChip } from '@/components/ui/AppChip';
 import { AppTextField } from '@/components/ui/AppTextField';
 import { maskDateBR, maskPhoneBR, maskTimeHHMM } from '@/features/reception/inputMasks';
+import { API_BASE_URL, apiJson } from '@/lib/api';
 
 type AppointmentUiType = 'VET' | 'BANHO' | 'TOSA';
+
+type ApiListResponse<T> = { items: T[] };
+type ApiItemResponse<T> = { item: T };
+
+function LoadStatusLines({
+  palette,
+  apiBaseUrl,
+  isLoading,
+  loadError,
+  statusMessage,
+}: Readonly<{
+  palette: { mutedText: string };
+  apiBaseUrl: string;
+  isLoading: boolean;
+  loadError: string | null;
+  statusMessage: string | null;
+}>) {
+  return (
+    <>
+      {isLoading ? (
+        <Text style={[styles.hint, { color: palette.mutedText }]}>Carregando dados do banco...</Text>
+      ) : null}
+      {loadError ? (
+        <Text style={[styles.hint, { color: palette.mutedText }]}>{`Erro API (${apiBaseUrl}): ${loadError}`}</Text>
+      ) : null}
+      {statusMessage ? <Text style={[styles.hint, { color: palette.mutedText }]}>{statusMessage}</Text> : null}
+    </>
+  );
+}
+
+function mapUiTypeToApi(value: AppointmentUiType) {
+  if (value === 'VET') return 'VETERINARIO';
+  return value;
+}
+
+function parseDateTimeBR(dateBR: string, timeHHMM: string) {
+  // dateBR: dd/mm/aaaa, timeHHMM: hh:mm
+  const date = dateBR.trim();
+  const time = timeHHMM.trim();
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(date);
+  const matchTime = /^(\d{2}):(\d{2})$/.exec(time);
+  if (!match || !matchTime) return null;
+
+  const dd = Number(match[1]);
+  const mm = Number(match[2]);
+  const yyyy = Number(match[3]);
+  const hh = Number(matchTime[1]);
+  const min = Number(matchTime[2]);
+
+  if (!Number.isFinite(dd) || !Number.isFinite(mm) || !Number.isFinite(yyyy)) return null;
+  if (!Number.isFinite(hh) || !Number.isFinite(min)) return null;
+  if (mm < 1 || mm > 12) return null;
+  if (dd < 1 || dd > 31) return null;
+  if (hh < 0 || hh > 23) return null;
+  if (min < 0 || min > 59) return null;
+
+  const dt = new Date(yyyy, mm - 1, dd, hh, min, 0, 0);
+  if (Number.isNaN(dt.getTime())) return null;
+  return dt;
+}
+
+function normalizeDateOnlyInput(value: string): string | null {
+  const s = value.trim();
+  if (!s) return null;
+
+  // YYYY-MM-DD
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (iso) {
+    const mm = Number(iso[2]);
+    const dd = Number(iso[3]);
+    if (mm < 1 || mm > 12) return null;
+    if (dd < 1 || dd > 31) return null;
+    return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  }
+
+  // DD/MM/YYYY
+  const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+  if (br) {
+    const dd = Number(br[1]);
+    const mm = Number(br[2]);
+    const yyyy = Number(br[3]);
+    if (mm < 1 || mm > 12) return null;
+    if (dd < 1 || dd > 31) return null;
+    const ddStr = String(dd).padStart(2, '0');
+    const mmStr = String(mm).padStart(2, '0');
+    return `${yyyy}-${mmStr}-${ddStr}`;
+  }
+
+  return null;
+}
+
+function formatDateOnlyBR(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!match) return isoDate;
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
+type OptionItem<TValue extends string> = { value: TValue; label: string };
+
+const PET_SEXO_OPTIONS: ReadonlyArray<OptionItem<'MACHO' | 'FEMEA' | 'NAO_INFORMADO'>> = [
+  { value: 'MACHO', label: 'Macho' },
+  { value: 'FEMEA', label: 'Fêmea' },
+  { value: 'NAO_INFORMADO', label: 'Não informado' },
+];
+
+const PET_ESPECIE_OPTIONS: ReadonlyArray<OptionItem<'CACHORRO' | 'GATO' | 'PASSARINHO'>> = [
+  { value: 'CACHORRO', label: 'Cachorro' },
+  { value: 'GATO', label: 'Gato' },
+  { value: 'PASSARINHO', label: 'Passarinho' },
+];
+
+function CalendarModal({
+  visible,
+  title,
+  selectedDate,
+  onSelectDate,
+  onClear,
+  onClose,
+}: Readonly<{
+  visible: boolean;
+  title: string;
+  selectedDate: string | null;
+  onSelectDate: (isoDate: string) => void;
+  onClear: () => void;
+  onClose: () => void;
+}>) {
+  const theme = useColorScheme() ?? 'light';
+  const palette = Colors[theme];
+
+  const initial = useMemo(() => {
+    if (selectedDate) {
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(selectedDate);
+      if (match) {
+        const yyyy = Number(match[1]);
+        const mm = Number(match[2]);
+        const dd = Number(match[3]);
+        const dt = new Date(yyyy, mm - 1, dd);
+        if (!Number.isNaN(dt.getTime())) return dt;
+      }
+    }
+    return new Date();
+  }, [selectedDate]);
+
+  const [cursor, setCursor] = useState(() => new Date(initial.getFullYear(), initial.getMonth(), 1));
+
+  useEffect(() => {
+    setCursor(new Date(initial.getFullYear(), initial.getMonth(), 1));
+  }, [initial]);
+
+  const monthLabel = useMemo(() => {
+    const y = cursor.getFullYear();
+    const m = cursor.getMonth();
+    return new Date(y, m, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  }, [cursor]);
+
+  const days = useMemo(() => {
+    const y = cursor.getFullYear();
+    const m = cursor.getMonth();
+    const firstDow = new Date(y, m, 1).getDay(); // 0=Sunday
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+
+    const cells: Array<{ iso: string | null; day: number | null }> = [];
+    for (let i = 0; i < firstDow; i += 1) cells.push({ iso: null, day: null });
+
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const mm = String(m + 1).padStart(2, '0');
+      const dd = String(d).padStart(2, '0');
+      cells.push({ iso: `${y}-${mm}-${dd}`, day: d });
+    }
+
+    while (cells.length % 7 !== 0) cells.push({ iso: null, day: null });
+    return cells;
+  }, [cursor]);
+
+  const weekDays = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+
+  return (
+    <ModalScaffold visible={visible} title={title} onClose={onClose}>
+      <AppCard>
+        <View style={styles.cardContent}>
+          <View style={styles.calendarHeader}>
+            <AppButton
+              label="<"
+              variant="secondary"
+              onPress={() => setCursor((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
+            />
+            <Text style={[styles.calendarTitle, { color: palette.text }]}>{monthLabel}</Text>
+            <AppButton
+              label=">"
+              variant="secondary"
+              onPress={() => setCursor((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}
+            />
+          </View>
+
+          <View style={styles.calendarGrid}>
+            {weekDays.map((w, idx) => (
+              <Text key={`${w}-${idx}`} style={[styles.calendarDow, { color: palette.mutedText }]}>
+                {w}
+              </Text>
+            ))}
+
+            {days.map((cell, idx) => {
+              const isSelected = Boolean(cell.iso && selectedDate && cell.iso === selectedDate);
+              return (
+                <Pressable
+                  // eslint-disable-next-line react/no-array-index-key
+                  key={`${idx}-${cell.iso ?? 'x'}`}
+                  disabled={!cell.iso}
+                  onPress={() => {
+                    if (!cell.iso) return;
+                    onSelectDate(cell.iso);
+                  }}
+                  style={({ pressed }) => {
+                    let backgroundColor = palette.card;
+                    if (pressed) backgroundColor = palette.background;
+                    if (isSelected) backgroundColor = palette.tint;
+
+                    return [
+                      styles.calendarCell,
+                      {
+                        opacity: cell.iso ? 1 : 0,
+                        backgroundColor,
+                        borderColor: palette.border,
+                      },
+                    ];
+                  }}>
+                  <Text style={[styles.calendarCellText, { color: isSelected ? palette.background : palette.text }]}>
+                    {cell.day ?? ''}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <View style={styles.modalActions}>
+            <AppButton label="Limpar" variant="secondary" onPress={onClear} />
+            <AppButton label="Fechar" variant="secondary" onPress={onClose} />
+          </View>
+        </View>
+      </AppCard>
+    </ModalScaffold>
+  );
+}
 
 type Tutor = {
   id: number;
@@ -34,8 +278,9 @@ type Pet = {
 type Vet = {
   id: number;
   nome: string;
-  crmv: string;
-  especialidade: string;
+  crmv: string | null;
+  email: string | null;
+  telefone: string | null;
 };
 
 type TutorDraft = {
@@ -49,16 +294,17 @@ type TutorDraft = {
 type PetDraft = {
   nome: string;
   tutorId: number | null;
-  especie: string;
+  especie: '' | 'CACHORRO' | 'GATO' | 'PASSARINHO';
   raca: string;
-  sexo: string;
+  sexo: 'MACHO' | 'FEMEA' | 'NAO_INFORMADO';
   nascimento: string;
 };
 
 type VetDraft = {
   nome: string;
   crmv: string;
-  especialidade: string;
+  email: string;
+  telefone: string;
 };
 
 function ModalScaffold({
@@ -94,6 +340,15 @@ function normalizeText(value: string) {
     .replaceAll(/[\u0300-\u036f]/g, '');
 }
 
+function filterOptionsByLabel<TValue extends string>(
+  options: ReadonlyArray<OptionItem<TValue>>,
+  query: string
+): ReadonlyArray<OptionItem<TValue>> {
+  const q = normalizeText(query);
+  if (!q) return options;
+  return options.filter((o) => normalizeText(o.label).includes(q));
+}
+
 function getSelectOpacity({ disabled, pressed }: { disabled?: boolean; pressed: boolean }) {
   if (disabled) return 0.5;
   if (pressed) return 0.85;
@@ -117,6 +372,51 @@ function reconcileSelectedPetId(pets: ReadonlyArray<Pet>, selectedPetId: number 
   const pet = pets.find((p) => p.id === selectedPetId);
   if (!pet) return null;
   return pet.tutorId === tutorId ? selectedPetId : null;
+}
+
+function getTypeLabel(value: AppointmentUiType) {
+  if (value === 'BANHO') return 'Banho';
+  if (value === 'TOSA') return 'Tosa';
+  return 'Veterinário';
+}
+
+function getPetsForTutor(pets: ReadonlyArray<Pet>, tutorId: number | null) {
+  if (!tutorId) return [];
+  return pets.filter((p) => p.tutorId === tutorId);
+}
+
+function filterTutorsList(tutors: ReadonlyArray<Tutor>, query: string) {
+  const q = normalizeText(query);
+  if (!q) return tutors;
+  return tutors.filter((t) => normalizeText([t.nome, t.email, t.telefone].filter(Boolean).join(' ')).includes(q));
+}
+
+function filterPetsList(pets: ReadonlyArray<Pet>, query: string) {
+  const q = normalizeText(query);
+  if (!q) return pets;
+  return pets.filter((p) => normalizeText([p.nome, p.especie, p.raca].filter(Boolean).join(' ')).includes(q));
+}
+
+function filterVetsList(vets: ReadonlyArray<Vet>, query: string) {
+  const q = normalizeText(query);
+  if (!q) return vets;
+  return vets.filter((v) => normalizeText([v.nome, v.crmv, v.telefone, v.email].filter(Boolean).join(' ')).includes(q));
+}
+
+function computeCanSubmit(
+  selectedTutorId: number | null,
+  selectedPetId: number | null,
+  date: string,
+  time: string,
+  selectedVetId: number | null
+) {
+  return (
+    Boolean(selectedTutorId) &&
+    Boolean(selectedPetId) &&
+    date.trim().length > 0 &&
+    time.trim().length > 0 &&
+    Boolean(selectedVetId)
+  );
 }
 
 function SelectField({
@@ -233,6 +533,62 @@ function SelectListModal<TItem>({
   );
 }
 
+function useBootstrapData({
+  setIsLoading,
+  setLoadError,
+  setStatusMessage,
+  setTutors,
+  setPets,
+  setVets,
+  setCriadoPorUsuarioId,
+}: {
+  setIsLoading: (value: boolean) => void;
+  setLoadError: (value: string | null) => void;
+  setStatusMessage: (value: string | null) => void;
+  setTutors: (value: Tutor[] | ((prev: Tutor[]) => Tutor[])) => void;
+  setPets: (value: Pet[] | ((prev: Pet[]) => Pet[])) => void;
+  setVets: (value: Vet[] | ((prev: Vet[]) => Vet[])) => void;
+  setCriadoPorUsuarioId: (value: number | null) => void;
+}) {
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      setIsLoading(true);
+      setLoadError(null);
+      setStatusMessage(null);
+      try {
+        const [tutoresRes, pacientesRes, veterinariosRes, usuariosRes] = await Promise.all([
+          apiJson<ApiListResponse<Tutor>>('/api/tutores?limit=500&ativo=true'),
+          apiJson<ApiListResponse<Pet>>('/api/pacientes?limit=500&ativo=true'),
+          apiJson<ApiListResponse<Vet>>('/api/veterinarios?limit=500&ativo=true'),
+          apiJson<ApiListResponse<{ id: number }>>('/api/usuarios?limit=1&ativo=true'),
+        ]);
+
+        if (cancelled) return;
+
+        setTutors(tutoresRes.items ?? []);
+        setPets(pacientesRes.items ?? []);
+        setVets(veterinariosRes.items ?? []);
+        setCriadoPorUsuarioId(usuariosRes.items?.[0]?.id ?? null);
+
+        setStatusMessage(`Dados carregados do banco (${API_BASE_URL}).`);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Erro ao carregar dados.';
+        Alert.alert('Erro', message);
+        setLoadError(message);
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [setCriadoPorUsuarioId, setIsLoading, setLoadError, setPets, setStatusMessage, setTutors, setVets]);
+}
+
 export default function SchedulingScreen() {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
@@ -247,9 +603,10 @@ export default function SchedulingScreen() {
   const [pets, setPets] = useState<Pet[]>([]);
   const [vets, setVets] = useState<Vet[]>([]);
 
-  const [tutorSeq, setTutorSeq] = useState(1);
-  const [petSeq, setPetSeq] = useState(1);
-  const [vetSeq, setVetSeq] = useState(1);
+  const [criadoPorUsuarioId, setCriadoPorUsuarioId] = useState<number | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const [selectedTutorId, setSelectedTutorId] = useState<number | null>(null);
   const [selectedPetId, setSelectedPetId] = useState<number | null>(null);
@@ -263,9 +620,38 @@ export default function SchedulingScreen() {
   const [petSelectOpen, setPetSelectOpen] = useState(false);
   const [vetSelectOpen, setVetSelectOpen] = useState(false);
 
+  const [petSexoSelectOpen, setPetSexoSelectOpen] = useState(false);
+  const [petSexoQuery, setPetSexoQuery] = useState('');
+  const [petEspecieSelectOpen, setPetEspecieSelectOpen] = useState(false);
+  const [petEspecieQuery, setPetEspecieQuery] = useState('');
+  const [petNascimentoCalendarOpen, setPetNascimentoCalendarOpen] = useState(false);
+
+  const [tutorSelectMode, setTutorSelectMode] = useState<'schedule' | 'petDraft'>('schedule');
+  const [returnToPetAfterTutorSelect, setReturnToPetAfterTutorSelect] = useState(false);
+
+  useBootstrapData({
+    setIsLoading,
+    setLoadError,
+    setStatusMessage,
+    setTutors,
+    setPets,
+    setVets,
+    setCriadoPorUsuarioId,
+  });
+
   const [tutorQuery, setTutorQuery] = useState('');
   const [petQuery, setPetQuery] = useState('');
   const [vetQuery, setVetQuery] = useState('');
+
+  const filteredPetSexoOptions = useMemo(
+    () => filterOptionsByLabel(PET_SEXO_OPTIONS, petSexoQuery),
+    [petSexoQuery]
+  );
+
+  const filteredPetEspecieOptions = useMemo(
+    () => filterOptionsByLabel(PET_ESPECIE_OPTIONS, petEspecieQuery),
+    [petEspecieQuery]
+  );
 
   const [tutorDraft, setTutorDraft] = useState<TutorDraft>({
     nome: '',
@@ -280,14 +666,15 @@ export default function SchedulingScreen() {
     tutorId: null,
     especie: '',
     raca: '',
-    sexo: '',
+    sexo: 'NAO_INFORMADO',
     nascimento: '',
   });
 
   const [vetDraft, setVetDraft] = useState<VetDraft>({
     nome: '',
     crmv: '',
-    especialidade: '',
+    email: '',
+    telefone: '',
   });
 
   const selectedTutor = useMemo(
@@ -309,10 +696,7 @@ export default function SchedulingScreen() {
     [selectedVetId, vets]
   );
 
-  const petsForSelectedTutor = useMemo(() => {
-    if (!selectedTutorId) return [];
-    return pets.filter((p) => p.tutorId === selectedTutorId);
-  }, [pets, selectedTutorId]);
+  const petsForSelectedTutor = useMemo(() => getPetsForTutor(pets, selectedTutorId), [pets, selectedTutorId]);
 
   const petSelectPlaceholder = useMemo(
     () => getPetSelectPlaceholder(selectedTutorId, petsForSelectedTutor.length),
@@ -324,50 +708,27 @@ export default function SchedulingScreen() {
     [selectedTutorId, petsForSelectedTutor.length]
   );
 
-  const filteredTutors = useMemo(() => {
-    const q = normalizeText(tutorQuery);
-    if (!q) return tutors;
-    return tutors.filter((t) => {
-      const hay = normalizeText([t.nome, t.email, t.telefone].filter(Boolean).join(' '));
-      return hay.includes(q);
-    });
-  }, [tutors, tutorQuery]);
+  const filteredTutors = useMemo(() => filterTutorsList(tutors, tutorQuery), [tutors, tutorQuery]);
 
-  const filteredPets = useMemo(() => {
-    const base = petsForSelectedTutor;
-    const q = normalizeText(petQuery);
-    if (!q) return base;
-    return base.filter((p) => normalizeText([p.nome, p.especie, p.raca].filter(Boolean).join(' ')).includes(q));
-  }, [petsForSelectedTutor, petQuery]);
+  const filteredPets = useMemo(
+    () => filterPetsList(petsForSelectedTutor, petQuery),
+    [petsForSelectedTutor, petQuery]
+  );
 
-  const filteredVets = useMemo(() => {
-    const q = normalizeText(vetQuery);
-    if (!q) return vets;
-    return vets.filter((v) => normalizeText([v.nome, v.crmv, v.especialidade].filter(Boolean).join(' ')).includes(q));
-  }, [vets, vetQuery]);
+  const filteredVets = useMemo(() => filterVetsList(vets, vetQuery), [vets, vetQuery]);
 
-  const canSubmit = useMemo(() => {
-    return (
-      Boolean(selectedTutorId) &&
-      Boolean(selectedPetId) &&
-      date.trim().length > 0 &&
-      time.trim().length > 0 &&
-      Boolean(selectedVetId)
-    );
-  }, [selectedTutorId, selectedPetId, date, time, selectedVetId]);
+  const canSubmit = useMemo(
+    () => computeCanSubmit(selectedTutorId, selectedPetId, date, time, selectedVetId),
+    [selectedTutorId, selectedPetId, date, time, selectedVetId]
+  );
 
-  let typeLabel = 'Veterinário';
-  if (type === 'BANHO') {
-    typeLabel = 'Banho';
-  } else if (type === 'TOSA') {
-    typeLabel = 'Tosa';
-  }
+  const typeLabel = getTypeLabel(type);
 
   return (
     <ScrollView style={{ backgroundColor: palette.background }} contentContainerStyle={styles.container}>
       <View style={styles.header}>
         <Text style={[styles.title, { color: palette.text }]}>Agendamento</Text>
-        <Text style={[styles.subtitle, { color: palette.mutedText }]}>Crie um novo atendimento (somente UI)</Text>
+        <Text style={[styles.subtitle, { color: palette.mutedText }]}>Crie um novo atendimento (salvo no banco)</Text>
       </View>
 
       <AppCard>
@@ -375,10 +736,25 @@ export default function SchedulingScreen() {
           <Text style={[styles.sectionTitle, { color: palette.text }]}>Cadastros</Text>
           <Text style={[styles.hint, { color: palette.mutedText }]}>Abrir modais de cadastro rápido (UI).</Text>
           <View style={styles.actionsLeft}>
-            <AppButton label="Cadastrar tutor" variant="secondary" onPress={() => setTutorModalOpen(true)} />
+            <AppButton
+              label="Cadastrar tutor"
+              variant="secondary"
+              onPress={() => {
+                setTutorSelectMode('schedule');
+                setReturnToPetAfterTutorSelect(false);
+                setTutorModalOpen(true);
+              }}
+            />
             <AppButton label="Cadastrar pet" variant="secondary" onPress={() => setPetModalOpen(true)} />
             <AppButton label="Cadastrar veterinário" variant="secondary" onPress={() => setVetModalOpen(true)} />
           </View>
+          <LoadStatusLines
+            palette={palette}
+            apiBaseUrl={API_BASE_URL}
+            isLoading={isLoading}
+            loadError={loadError}
+            statusMessage={statusMessage}
+          />
         </View>
       </AppCard>
 
@@ -423,7 +799,10 @@ export default function SchedulingScreen() {
             label="Tutor(a)"
             value={selectedTutor?.nome}
             placeholder={tutors.length === 0 ? 'Cadastre um tutor acima' : 'Toque para selecionar'}
-            onPress={() => setTutorSelectOpen(true)}
+            onPress={() => {
+              setTutorSelectMode('schedule');
+              setTutorSelectOpen(true);
+            }}
             disabled={tutors.length === 0}
           />
           <SelectField
@@ -464,8 +843,44 @@ export default function SchedulingScreen() {
       <View style={styles.actions}>
         <AppButton
           label="Criar agendamento"
-          onPress={() => {
-            // Somente UI: não envia nem salva.
+          onPress={async () => {
+            try {
+              if (!selectedPetId || !selectedVetId) return;
+              if (!criadoPorUsuarioId) {
+                Alert.alert('Erro', 'Nenhum usuário ativo encontrado no banco.');
+                setStatusMessage('Nenhum usuário ativo no banco para salvar o agendamento.');
+                return;
+              }
+
+              const inicio = parseDateTimeBR(date, time);
+              if (!inicio) {
+                Alert.alert('Erro', 'Data/Hora inválidas.');
+                setStatusMessage('Data/Hora inválidas.');
+                return;
+              }
+
+              setIsLoading(true);
+              await apiJson<ApiItemResponse<unknown>>('/api/agendamentos', {
+                method: 'POST',
+                body: JSON.stringify({
+                  pacienteId: selectedPetId,
+                  veterinarioId: selectedVetId,
+                  criadoPorUsuarioId,
+                  tipoAtendimento: mapUiTypeToApi(type),
+                  inicio: inicio.toISOString(),
+                  observacoes: notes.trim().length > 0 ? notes.trim() : null,
+                }),
+              });
+
+              Alert.alert('Sucesso', 'Agendamento salvo no banco.');
+              setStatusMessage('Agendamento salvo no banco.');
+            } catch (error) {
+              const message = error instanceof Error ? error.message : 'Erro ao criar agendamento.';
+              Alert.alert('Erro', message);
+              setStatusMessage(`Erro ao criar agendamento: ${message}`);
+            } finally {
+              setIsLoading(false);
+            }
           }}
           disabled={!canSubmit}
         />
@@ -485,80 +900,15 @@ export default function SchedulingScreen() {
         />
       </View>
 
-      <SelectListModal<Tutor>
-        visible={tutorSelectOpen}
-        title="Selecionar tutor"
-        query={tutorQuery}
-        onChangeQuery={setTutorQuery}
-        items={filteredTutors}
-        getKey={(t) => String(t.id)}
-        renderTitle={(t) => t.nome}
-        renderSubtitle={(t) => [t.telefone, t.email].filter(Boolean).join(' • ')}
-        emptyHint={tutors.length === 0 ? 'Nenhum tutor cadastrado.' : 'Nenhum tutor encontrado para a busca.'}
-        actionLabel="Cadastrar novo tutor"
-        onAction={() => {
-          setTutorSelectOpen(false);
-          setTutorModalOpen(true);
-        }}
-        onClose={() => setTutorSelectOpen(false)}
-        onSelect={(t) => {
-          setSelectedTutorId(t.id);
-          setTutorSelectOpen(false);
-          setPhone(t.telefone);
-          setSelectedPetId(reconcileSelectedPetId(pets, selectedPetId, t.id));
-        }}
-      />
-
-      <SelectListModal<Pet>
-        visible={petSelectOpen}
-        title="Selecionar pet"
-        query={petQuery}
-        onChangeQuery={setPetQuery}
-        items={filteredPets}
-        getKey={(p) => String(p.id)}
-        renderTitle={(p) => p.nome}
-        renderSubtitle={(p) => [p.especie, p.raca].filter(Boolean).join(' • ')}
-        emptyHint={petSelectEmptyHint}
-        actionLabel="Cadastrar novo pet"
-        onAction={() => {
-          setPetSelectOpen(false);
-          setPetModalOpen(true);
-          setPetDraft((prev) => ({ ...prev, tutorId: selectedTutorId }));
-        }}
-        onClose={() => setPetSelectOpen(false)}
-        onSelect={(p) => {
-          setSelectedPetId(p.id);
-          setPetSelectOpen(false);
-        }}
-      />
-
-      <SelectListModal<Vet>
-        visible={vetSelectOpen}
-        title="Selecionar veterinário"
-        query={vetQuery}
-        onChangeQuery={setVetQuery}
-        items={filteredVets}
-        getKey={(v) => String(v.id)}
-        renderTitle={(v) => v.nome}
-        renderSubtitle={(v) => [v.crmv, v.especialidade].filter(Boolean).join(' • ')}
-        emptyHint={vets.length === 0 ? 'Nenhum veterinário cadastrado.' : 'Nenhum veterinário encontrado para a busca.'}
-        actionLabel="Cadastrar novo veterinário"
-        onAction={() => {
-          setVetSelectOpen(false);
-          setVetModalOpen(true);
-        }}
-        onClose={() => setVetSelectOpen(false)}
-        onSelect={(v) => {
-          setSelectedVetId(v.id);
-          setVetSelectOpen(false);
-        }}
-      />
-
       <ModalScaffold
         visible={tutorModalOpen}
         title="Cadastrar tutor"
         onClose={() => {
           setTutorModalOpen(false);
+          if (returnToPetAfterTutorSelect) {
+            setReturnToPetAfterTutorSelect(false);
+            setPetModalOpen(true);
+          }
         }}>
         <AppCard>
           <View style={styles.cardContent}>
@@ -605,23 +955,42 @@ export default function SchedulingScreen() {
               <AppButton
                 label="Salvar tutor"
                 disabled={tutorDraft.nome.trim().length === 0}
-                onPress={() => {
-                  const nextId = tutorSeq;
-                  const newTutor: Tutor = {
-                    id: nextId,
-                    nome: tutorDraft.nome.trim(),
-                    email: tutorDraft.email.trim(),
-                    telefone: tutorDraft.telefone,
-                    documento: tutorDraft.documento.trim(),
-                    endereco: tutorDraft.endereco.trim(),
-                  };
+                onPress={async () => {
+                  try {
+                    setIsLoading(true);
+                    const res = await apiJson<ApiItemResponse<Tutor>>('/api/tutores', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        nome: tutorDraft.nome,
+                        email: tutorDraft.email,
+                        telefone: tutorDraft.telefone,
+                        documento: tutorDraft.documento,
+                        endereco: tutorDraft.endereco,
+                      }),
+                    });
 
-                  setTutors((prev) => [newTutor, ...prev]);
-                  setTutorSeq((prev) => prev + 1);
-                  setSelectedTutorId(newTutor.id);
-                  setPhone(newTutor.telefone);
-                  setTutorDraft({ nome: '', email: '', telefone: '', documento: '', endereco: '' });
-                  setTutorModalOpen(false);
+                    const newTutor = res.item;
+                    setTutors((prev) => [newTutor, ...prev]);
+
+                    if (tutorSelectMode === 'petDraft') {
+                      setPetDraft((prev) => ({ ...prev, tutorId: newTutor.id }));
+                      if (returnToPetAfterTutorSelect) {
+                        setReturnToPetAfterTutorSelect(false);
+                        setPetModalOpen(true);
+                      }
+                    } else {
+                      setSelectedTutorId(newTutor.id);
+                      setPhone(newTutor.telefone ?? '');
+                    }
+
+                    setTutorDraft({ nome: '', email: '', telefone: '', documento: '', endereco: '' });
+                    setTutorModalOpen(false);
+                  } catch (error) {
+                    const message = error instanceof Error ? error.message : 'Erro ao salvar tutor.';
+                    Alert.alert('Erro', message);
+                  } finally {
+                    setIsLoading(false);
+                  }
                 }}
               />
               <AppButton
@@ -645,6 +1014,9 @@ export default function SchedulingScreen() {
               value={petDraft.tutorId ? tutors.find((t) => t.id === petDraft.tutorId)?.nome : undefined}
               placeholder={tutors.length === 0 ? 'Cadastre um tutor primeiro' : 'Toque para selecionar'}
               onPress={() => {
+                setTutorSelectMode('petDraft');
+                setReturnToPetAfterTutorSelect(true);
+                setPetModalOpen(false);
                 setTutorSelectOpen(true);
               }}
               disabled={tutors.length === 0}
@@ -656,12 +1028,14 @@ export default function SchedulingScreen() {
               placeholder="Ex.: Luna"
               autoCapitalize="words"
             />
-            <AppTextField
+            <SelectField
               label="Espécie*"
-              value={petDraft.especie}
-              onChangeText={(t) => setPetDraft((prev) => ({ ...prev, especie: t }))}
-              placeholder="Ex.: Cão"
-              autoCapitalize="words"
+              value={petDraft.especie ? PET_ESPECIE_OPTIONS.find((o) => o.value === petDraft.especie)?.label : undefined}
+              placeholder="Toque para selecionar"
+              onPress={() => {
+                setPetEspecieQuery('');
+                setPetEspecieSelectOpen(true);
+              }}
             />
             <AppTextField
               label="Raça"
@@ -670,24 +1044,26 @@ export default function SchedulingScreen() {
               placeholder="Ex.: SRD"
               autoCapitalize="words"
             />
-            <AppTextField
-              label="Sexo (M/F)"
-              value={petDraft.sexo}
-              onChangeText={(t) => setPetDraft((prev) => ({ ...prev, sexo: t.trim().toUpperCase().slice(0, 1) }))}
-              placeholder="M ou F"
-              autoCapitalize="characters"
-              maxLength={1}
+            <SelectField
+              label="Sexo"
+              value={PET_SEXO_OPTIONS.find((o) => o.value === petDraft.sexo)?.label}
+              placeholder="Toque para selecionar"
+              onPress={() => {
+                setPetSexoQuery('');
+                setPetSexoSelectOpen(true);
+              }}
             />
-            <AppTextField
-              label="Nascimento (AAAA-MM-DD)"
-              value={petDraft.nascimento}
-              onChangeText={(t) => setPetDraft((prev) => ({ ...prev, nascimento: t.trim() }))}
-              placeholder="2020-05-10"
-              autoCapitalize="none"
-              maxLength={10}
+            <SelectField
+              label="Nascimento"
+              value={petDraft.nascimento ? formatDateOnlyBR(petDraft.nascimento) : undefined}
+              placeholder="Toque para escolher no calendário"
+              onPress={() => setPetNascimentoCalendarOpen(true)}
             />
 
             <View style={styles.modalActions}>
+              {statusMessage ? (
+                <Text style={[styles.hint, { color: palette.mutedText }]}>{statusMessage}</Text>
+              ) : null}
               <AppButton
                 label="Salvar pet"
                 disabled={
@@ -695,26 +1071,43 @@ export default function SchedulingScreen() {
                   petDraft.nome.trim().length === 0 ||
                   petDraft.especie.trim().length === 0
                 }
-                onPress={() => {
-                  if (!petDraft.tutorId) return;
+                onPress={async () => {
+                  try {
+                    if (!petDraft.tutorId) return;
 
-                  const nextId = petSeq;
-                  const newPet: Pet = {
-                    id: nextId,
-                    tutorId: petDraft.tutorId,
-                    nome: petDraft.nome.trim(),
-                    especie: petDraft.especie.trim(),
-                    raca: petDraft.raca.trim(),
-                    sexo: petDraft.sexo.trim(),
-                    nascimento: petDraft.nascimento.trim(),
-                  };
+                    const nascimentoNorm = normalizeDateOnlyInput(petDraft.nascimento);
+                    if (petDraft.nascimento.trim().length > 0 && !nascimentoNorm) {
+                      setStatusMessage('Nascimento inválido. Use DD/MM/AAAA ou AAAA-MM-DD.');
+                      return;
+                    }
 
-                  setPets((prev) => [newPet, ...prev]);
-                  setPetSeq((prev) => prev + 1);
-                  setSelectedTutorId(newPet.tutorId);
-                  setSelectedPetId(newPet.id);
-                  setPetDraft({ nome: '', tutorId: null, especie: '', raca: '', sexo: '', nascimento: '' });
-                  setPetModalOpen(false);
+                    setIsLoading(true);
+                    const res = await apiJson<ApiItemResponse<Pet>>('/api/pacientes', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        tutorId: petDraft.tutorId,
+                        nome: petDraft.nome,
+                        especie: petDraft.especie,
+                        raca: petDraft.raca,
+                        sexo: petDraft.sexo,
+                        nascimento: nascimentoNorm,
+                      }),
+                    });
+
+                    const newPet = res.item;
+                    setPets((prev) => [newPet, ...prev]);
+                    setSelectedTutorId(newPet.tutorId);
+                    setSelectedPetId(newPet.id);
+                    setPetDraft({ nome: '', tutorId: null, especie: '', raca: '', sexo: 'NAO_INFORMADO', nascimento: '' });
+                    setPetModalOpen(false);
+                    setStatusMessage('Pet salvo no banco.');
+                  } catch (error) {
+                    const message = error instanceof Error ? error.message : 'Erro ao salvar pet.';
+                    setStatusMessage(`Erro ao salvar pet: ${message}`);
+                    Alert.alert('Erro', message);
+                  } finally {
+                    setIsLoading(false);
+                  }
                 }}
               />
               <AppButton
@@ -726,7 +1119,7 @@ export default function SchedulingScreen() {
                     tutorId: null,
                     especie: '',
                     raca: '',
-                    sexo: '',
+                    sexo: 'NAO_INFORMADO',
                     nascimento: '',
                   })
                 }
@@ -735,6 +1128,21 @@ export default function SchedulingScreen() {
           </View>
         </AppCard>
       </ModalScaffold>
+
+      <CalendarModal
+        visible={petNascimentoCalendarOpen}
+        title="Selecionar nascimento"
+        selectedDate={petDraft.nascimento ? normalizeDateOnlyInput(petDraft.nascimento) : null}
+        onSelectDate={(isoDate) => {
+          setPetDraft((prev) => ({ ...prev, nascimento: isoDate }));
+          setPetNascimentoCalendarOpen(false);
+        }}
+        onClear={() => {
+          setPetDraft((prev) => ({ ...prev, nascimento: '' }));
+          setPetNascimentoCalendarOpen(false);
+        }}
+        onClose={() => setPetNascimentoCalendarOpen(false)}
+      />
 
       <ModalScaffold
         visible={vetModalOpen}
@@ -758,42 +1166,178 @@ export default function SchedulingScreen() {
               autoCapitalize="characters"
             />
             <AppTextField
-              label="Especialidade"
-              value={vetDraft.especialidade}
-              onChangeText={(t) => setVetDraft((prev) => ({ ...prev, especialidade: t }))}
-              placeholder="Ex.: Dermatologia"
-              autoCapitalize="words"
+              label="Email"
+              value={vetDraft.email}
+              onChangeText={(t) => setVetDraft((prev) => ({ ...prev, email: t.trim() }))}
+              placeholder="ex.: vet@email.com"
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+            <AppTextField
+              label="Telefone"
+              value={vetDraft.telefone}
+              onChangeText={(t) => setVetDraft((prev) => ({ ...prev, telefone: maskPhoneBR(t) }))}
+              placeholder="(11) 99999-9999"
+              keyboardType="phone-pad"
             />
 
             <View style={styles.modalActions}>
               <AppButton
                 label="Salvar veterinário"
                 disabled={vetDraft.nome.trim().length === 0}
-                onPress={() => {
-                  const nextId = vetSeq;
-                  const newVet: Vet = {
-                    id: nextId,
-                    nome: vetDraft.nome.trim(),
-                    crmv: vetDraft.crmv.trim(),
-                    especialidade: vetDraft.especialidade.trim(),
-                  };
+                onPress={async () => {
+                  try {
+                    setIsLoading(true);
+                    const res = await apiJson<ApiItemResponse<Vet>>('/api/veterinarios', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        nome: vetDraft.nome,
+                        crmv: vetDraft.crmv,
+                        email: vetDraft.email,
+                        telefone: vetDraft.telefone,
+                      }),
+                    });
 
-                  setVets((prev) => [newVet, ...prev]);
-                  setVetSeq((prev) => prev + 1);
-                  setSelectedVetId(newVet.id);
-                  setVetDraft({ nome: '', crmv: '', especialidade: '' });
-                  setVetModalOpen(false);
+                    const newVet = res.item;
+                    setVets((prev) => [newVet, ...prev]);
+                    setSelectedVetId(newVet.id);
+                    setVetDraft({ nome: '', crmv: '', email: '', telefone: '' });
+                    setVetModalOpen(false);
+                  } catch (error) {
+                    const message = error instanceof Error ? error.message : 'Erro ao salvar veterinário.';
+                    Alert.alert('Erro', message);
+                  } finally {
+                    setIsLoading(false);
+                  }
                 }}
               />
               <AppButton
                 label="Limpar"
                 variant="secondary"
-                onPress={() => setVetDraft({ nome: '', crmv: '', especialidade: '' })}
+                onPress={() => setVetDraft({ nome: '', crmv: '', email: '', telefone: '' })}
               />
             </View>
           </View>
         </AppCard>
       </ModalScaffold>
+
+      {/* Selector modals must render after cadastro modals so they stay on top when both are open. */}
+      <SelectListModal<Tutor>
+        visible={tutorSelectOpen}
+        title="Selecionar tutor"
+        query={tutorQuery}
+        onChangeQuery={setTutorQuery}
+        items={filteredTutors}
+        getKey={(t) => String(t.id)}
+        renderTitle={(t) => t.nome}
+        renderSubtitle={(t) => [t.telefone, t.email].filter(Boolean).join(' • ')}
+        emptyHint={tutors.length === 0 ? 'Nenhum tutor cadastrado.' : 'Nenhum tutor encontrado para a busca.'}
+        actionLabel="Cadastrar novo tutor"
+        onAction={() => {
+          setTutorSelectOpen(false);
+          setTutorModalOpen(true);
+        }}
+        onClose={() => {
+          setTutorSelectOpen(false);
+          if (returnToPetAfterTutorSelect) {
+            setReturnToPetAfterTutorSelect(false);
+            setPetModalOpen(true);
+          }
+        }}
+        onSelect={(t) => {
+          if (tutorSelectMode === 'petDraft') {
+            setPetDraft((prev) => ({ ...prev, tutorId: t.id }));
+            setTutorSelectOpen(false);
+            if (returnToPetAfterTutorSelect) {
+              setReturnToPetAfterTutorSelect(false);
+              setPetModalOpen(true);
+            }
+            return;
+          }
+
+          setSelectedTutorId(t.id);
+          setTutorSelectOpen(false);
+          setPhone(t.telefone);
+          setSelectedPetId(reconcileSelectedPetId(pets, selectedPetId, t.id));
+        }}
+      />
+
+      <SelectListModal<Pet>
+        visible={petSelectOpen}
+        title="Selecionar pet"
+        query={petQuery}
+        onChangeQuery={setPetQuery}
+        items={filteredPets}
+        getKey={(p) => String(p.id)}
+        renderTitle={(p) => p.nome}
+        renderSubtitle={(p) => [p.especie, p.raca].filter(Boolean).join(' • ')}
+        emptyHint={petSelectEmptyHint}
+        actionLabel="Cadastrar novo pet"
+        onAction={() => {
+          setPetSelectOpen(false);
+          setPetModalOpen(true);
+          setPetDraft((prev) => ({ ...prev, tutorId: selectedTutorId }));
+        }}
+        onClose={() => setPetSelectOpen(false)}
+        onSelect={(p) => {
+          setSelectedPetId(p.id);
+          setPetSelectOpen(false);
+        }}
+      />
+
+      <SelectListModal<Vet>
+        visible={vetSelectOpen}
+        title="Selecionar veterinário"
+        query={vetQuery}
+        onChangeQuery={setVetQuery}
+        items={filteredVets}
+        getKey={(v) => String(v.id)}
+        renderTitle={(v) => v.nome}
+        renderSubtitle={(v) => [v.crmv, v.telefone, v.email].filter(Boolean).join(' • ')}
+        emptyHint={vets.length === 0 ? 'Nenhum veterinário cadastrado.' : 'Nenhum veterinário encontrado para a busca.'}
+        actionLabel="Cadastrar novo veterinário"
+        onAction={() => {
+          setVetSelectOpen(false);
+          setVetModalOpen(true);
+        }}
+        onClose={() => setVetSelectOpen(false)}
+        onSelect={(v) => {
+          setSelectedVetId(v.id);
+          setVetSelectOpen(false);
+        }}
+      />
+
+      <SelectListModal<OptionItem<'MACHO' | 'FEMEA' | 'NAO_INFORMADO'>>
+        visible={petSexoSelectOpen}
+        title="Selecionar sexo"
+        query={petSexoQuery}
+        onChangeQuery={setPetSexoQuery}
+        items={filteredPetSexoOptions}
+        getKey={(o) => o.value}
+        renderTitle={(o) => o.label}
+        emptyHint="Nenhuma opção encontrada."
+        onClose={() => setPetSexoSelectOpen(false)}
+        onSelect={(o) => {
+          setPetDraft((prev) => ({ ...prev, sexo: o.value }));
+          setPetSexoSelectOpen(false);
+        }}
+      />
+
+      <SelectListModal<OptionItem<'CACHORRO' | 'GATO' | 'PASSARINHO'>>
+        visible={petEspecieSelectOpen}
+        title="Selecionar espécie"
+        query={petEspecieQuery}
+        onChangeQuery={setPetEspecieQuery}
+        items={filteredPetEspecieOptions}
+        getKey={(o) => o.value}
+        renderTitle={(o) => o.label}
+        emptyHint="Nenhuma opção encontrada."
+        onClose={() => setPetEspecieSelectOpen(false)}
+        onSelect={(o) => {
+          setPetDraft((prev) => ({ ...prev, especie: o.value }));
+          setPetEspecieSelectOpen(false);
+        }}
+      />
     </ScrollView>
   );
 }
@@ -855,6 +1399,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
+  },
+  calendarHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  calendarTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    flexShrink: 1,
+    textTransform: 'capitalize',
+  },
+  calendarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  calendarDow: {
+    width: '13.2%',
+    textAlign: 'center',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  calendarCell: {
+    width: '13.2%',
+    height: 38,
+    borderWidth: 1,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  calendarCellText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   field: {
     minWidth: 180,
