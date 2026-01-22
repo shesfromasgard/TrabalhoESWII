@@ -4,7 +4,7 @@ import { Text } from '@/components/Themed';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 
-type Variant = 'primary' | 'secondary' | 'ghost';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 type Props = {
   label: string;
@@ -20,13 +20,21 @@ export function AppButton({ label, onPress, variant = 'primary', disabled }: Rea
   let backgroundColor: string;
   if (variant === 'primary') {
     backgroundColor = palette.tint;
+  } else if (variant === 'danger') {
+    backgroundColor = palette.dangerBg;
   } else if (variant === 'secondary') {
     backgroundColor = palette.card;
   } else {
     backgroundColor = 'transparent';
   }
-  const borderColor = variant === 'ghost' ? 'transparent' : palette.border;
-  const textColor = variant === 'primary' ? palette.onTint : palette.text;
+
+  let borderColor = palette.border;
+  if (variant === 'ghost') borderColor = 'transparent';
+  if (variant === 'danger') borderColor = palette.dangerText;
+
+  let textColor = palette.text;
+  if (variant === 'primary') textColor = palette.onTint;
+  if (variant === 'danger') textColor = palette.dangerText;
 
   return (
     <Pressable
