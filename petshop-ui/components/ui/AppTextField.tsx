@@ -22,7 +22,7 @@ export function AppTextField({
   secureTextEntry,
   autoCapitalize = 'none',
   keyboardType = 'default',
-}: Props) {
+}: Readonly<Props>) {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
 

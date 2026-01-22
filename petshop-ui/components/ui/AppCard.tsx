@@ -8,7 +8,7 @@ type Props = {
   children: React.ReactNode;
 };
 
-export function AppCard({ children }: Props) {
+export function AppCard({ children }: Readonly<Props>) {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
 

@@ -1,6 +1,6 @@
 import { Stack, router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/Themed';
 import Colors from '@/constants/Colors';
@@ -24,15 +24,17 @@ export default function LoginScreen() {
 
       <View style={styles.center}>
         <View style={styles.brand}>
-          <Text style={[styles.brandTitle, { color: palette.text }]}>Recepção PetShop</Text>
-          <Text style={[styles.brandSubtitle, { color: palette.mutedText }]}>Acesso da equipe • Somente UI</Text>
+          <Text style={[styles.brandTitle, { color: palette.text }]}>PetShop</Text>
+          <Text style={[styles.brandSubtitle, { color: palette.mutedText }]}>Recepção</Text>
         </View>
 
         <View style={styles.cardWrap}>
           <AppCard>
             <View style={styles.form}>
               <Text style={[styles.formTitle, { color: palette.text }]}>Entrar</Text>
-              <Text style={[styles.formHint, { color: palette.mutedText }]}>Use qualquer e-mail e senha para navegar nas telas.</Text>
+              <Text style={[styles.formHint, { color: palette.mutedText }]}>
+                Digite suas credenciais para acessar o sistema.
+              </Text>
 
               <AppTextField
                 label="E-mail"
@@ -56,17 +58,13 @@ export default function LoginScreen() {
                 onPress={() => router.replace('/dashboard')}
                 disabled={!canSubmit}
               />
-
-              <AppButton
-                label={Platform.OS === 'web' ? 'Simular erro (tela)' : 'Simular erro'}
-                variant="ghost"
-                onPress={() => router.push('/error')}
-              />
-
-              <Text style={[styles.smallPrint, { color: palette.mutedText }]}>Dica: esta UI foi estruturada com componentes reutilizáveis para facilitar testes futuros.</Text>
             </View>
           </AppCard>
         </View>
+
+        <Text style={[styles.smallPrint, { color: palette.mutedText }]}>
+          © {new Date().getFullYear()} PetShop
+        </Text>
       </View>
     </View>
   );
@@ -111,6 +109,6 @@ const styles = StyleSheet.create({
   },
   smallPrint: {
     fontSize: 12,
-    marginTop: 4,
+    marginTop: 6,
   },
 });

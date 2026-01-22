@@ -27,12 +27,19 @@ function labelForStatus(status: AppointmentStatus) {
   }
 }
 
-export function StatusPill({ kind, status }: Props) {
+export function StatusPill({ kind, status }: Readonly<Props>) {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
 
-  const bg = status === 'IN_PROGRESS' ? palette.warnBg : status === 'CANCELLED' ? palette.dangerBg : palette.softBg;
-  const fg = status === 'IN_PROGRESS' ? palette.warnText : status === 'CANCELLED' ? palette.dangerText : palette.softText;
+  let bg = palette.softBg;
+  let fg = palette.softText;
+  if (status === 'IN_PROGRESS') {
+    bg = palette.warnBg;
+    fg = palette.warnText;
+  } else if (status === 'CANCELLED') {
+    bg = palette.dangerBg;
+    fg = palette.dangerText;
+  }
 
   return (
     <View style={[styles.pill, { backgroundColor: bg, borderColor: palette.border }]}> 

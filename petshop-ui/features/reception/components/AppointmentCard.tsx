@@ -13,7 +13,7 @@ type Props = {
   onPress?: (id: string) => void;
 };
 
-export function AppointmentCard({ item, onPress }: Props) {
+export function AppointmentCard({ item, onPress }: Readonly<Props>) {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
 

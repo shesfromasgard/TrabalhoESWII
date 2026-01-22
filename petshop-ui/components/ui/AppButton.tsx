@@ -13,12 +13,18 @@ type Props = {
   disabled?: boolean;
 };
 
-export function AppButton({ label, onPress, variant = 'primary', disabled }: Props) {
+export function AppButton({ label, onPress, variant = 'primary', disabled }: Readonly<Props>) {
   const theme = useColorScheme() ?? 'light';
   const palette = Colors[theme];
 
-  const backgroundColor =
-    variant === 'primary' ? palette.tint : variant === 'secondary' ? palette.card : 'transparent';
+  let backgroundColor: string;
+  if (variant === 'primary') {
+    backgroundColor = palette.tint;
+  } else if (variant === 'secondary') {
+    backgroundColor = palette.card;
+  } else {
+    backgroundColor = 'transparent';
+  }
   const borderColor = variant === 'ghost' ? 'transparent' : palette.border;
   const textColor = variant === 'primary' ? palette.onTint : palette.text;
 
@@ -26,14 +32,23 @@ export function AppButton({ label, onPress, variant = 'primary', disabled }: Pro
     <Pressable
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.base,
-        {
-          backgroundColor,
-          borderColor,
-          opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
-        },
-      ]}>
+      style={({ pressed }) => {
+        let opacity = 1;
+        if (disabled) {
+          opacity = 0.5;
+        } else if (pressed) {
+          opacity = 0.85;
+        }
+
+        return [
+          styles.base,
+          {
+            backgroundColor,
+            borderColor,
+            opacity,
+          },
+        ];
+      }}>
       <View style={styles.row}>
         <Text style={[styles.label, { color: textColor }]}>{label}</Text>
       </View>
